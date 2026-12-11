@@ -1472,6 +1472,15 @@
     ensureUsableSelection();
     loadAuth();
     loadSessions();
+    // 上次生成到一半就被关掉：保留已写内容，标记为已停止，避免一直转圈
+    state.sessions.forEach(function (s) {
+      (s.messages || []).forEach(function (m) {
+        if (m && m.role === 'assistant' && m.pending && !m.done) {
+          m.pending = false; m.done = true; m.stopped = true;
+          if (!m.content && !m.error) m.error = '上次生成被中断，已保留收到的部分';
+        }
+      });
+    });
   }
 
   // 同步写入：避免退出/切换账号时防抖把旧对话写进新账号的键
@@ -2691,6 +2700,7 @@
     var t0 = performance.now();
     var raf = null;
     var autoClosedThink = false;
+    var lastPartialSave = 0;
 
     function paint() {
       var atBottom = nearBottom();
@@ -2713,6 +2723,12 @@
       refs.md.innerHTML = mdToHtml(msg.content) + (msg.done ? '' : '<span class="caret"></span>');
       renderFiles(refs.files, msg.files);
       if (atBottom) scrollBottom(false);
+      // 生成过程中每隔 1.5 秒落一次本地草稿：刷新/关页也能保住已写内容
+      if (accessMode() !== 'server' && !msg.done && Date.now() - lastPartialSave > 1500) {
+        lastPartialSave = Date.now();
+        s.updatedAt = Date.now();
+        save();
+      }
     }
 
     function finalizeMessage() {

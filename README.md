@@ -4,6 +4,8 @@
 
 ![DeepChat 界面](docs/preview.png)
 
+在线免登录试用（BYOK，填自己的 Key 就能用）：<https://deepchat-open-2026.surge.sh/>
+
 前端是一个约 200KB 的 `public/index.html`，没有构建步骤、没有 npm 依赖；后端只用 Node 22 内置的 `node:sqlite`，不依赖任何数据库服务。
 
 ## 免登录单文件版（推荐先试）
