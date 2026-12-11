@@ -13,7 +13,10 @@
 仓库根目录的 `index.html` 就是免登录版，双击即用，也可以直接托管到 GitHub Pages / Surge / 任意静态空间：
 
 - **不用注册、不用后端**，打开就能聊；对话自动存在浏览器 `localStorage`，关掉再开还在。
-- **默认「自带 API Key」**：设置里填 API 地址、Key、模型名即可，任何 OpenAI 兼容接口都能用（DeepSeek、Kimi、OpenAI、硅基流动、vLLM、Ollama…）。
+- **默认不预置任何 API**：地址、Key、模型全部留空，由使用者自己添加；没有 Key 之前不会发任何请求。
+- **常见服务商一键填地址**：DeepSeek、OpenAI、Claude（Anthropic）、Kimi（Moonshot）、通义千问（DashScope）、豆包（火山方舟）、本机 Ollama、硅基流动，也可以选「自定义」填任意 OpenAI 兼容接口。
+- **Claude 原生支持**：不是套一层兼容层，直接走 Anthropic Messages API（带 `anthropic-dangerous-direct-browser-access`，浏览器可直连）。
+- **可保存多个 API**：填好后点「加入常用」，以后在设置里一键切换；Key 只存本机浏览器。
 - **子智能体也能用**：顶栏打开后，浏览器会依次完成「规划 → 分步执行 → 汇总」，每步显示耗时和 token。
 - **断流自动续写**：网络抖动导致流被截断时，自动带上已写内容请求续写，不从头再来。
 - **token 与费用**：每条回复显示 `tokens · 预估费用 · 耗时`；顶栏显示本机累计花费，点开可看输入/输出 token、单价，填了账户余额还能显示「预估剩余」。

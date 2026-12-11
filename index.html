@@ -737,6 +737,12 @@
 .usage-pop .u-acts{display:flex;gap:8px;margin-top:10px}
 .usage-pop .u-acts button{flex:1;height:28px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--text-2);font-size:12px;cursor:pointer}
 .usage-pop .u-note{margin-top:8px;font-size:11px;line-height:1.5;color:var(--muted)}
+.api-saved{display:flex;flex-wrap:wrap;gap:6px}
+.api-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:rgba(127,127,127,.05);font-size:11.5px;color:var(--text-2)}
+.api-chip b{font-weight:600;color:var(--text);max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.api-chip em{font-style:normal;color:var(--muted);max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.api-chip button{border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:13px;line-height:1;padding:0 2px}
+.api-chip.active{border-color:rgba(79,124,255,.55);box-shadow:0 0 0 1px rgba(79,124,255,.2)}
 .agent-panel{margin:0 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:rgba(77,107,254,.04)}
 .agent-head{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-2);margin-bottom:7px}
 .agent-spark{color:var(--accent);font-style:normal}
@@ -1099,13 +1105,25 @@
           <option value="local">本地演示（不联网，不发请求）</option>
         </select>
         <div id="byokBox" style="display:none;flex-direction:column;gap:6px;">
-          <input id="setByokBase" type="text" inputmode="url" spellcheck="false" placeholder="https://api.deepseek.com/v1" />
+          <div class="field-row" style="gap:6px">
+            <select id="setPreset" aria-label="常见服务商">
+              <option value="">选择服务商（可自动填地址）</option>
+            </select>
+            <select id="setApiKind" aria-label="接口类型">
+              <option value="openai">OpenAI 兼容</option>
+              <option value="anthropic">Claude（Anthropic）</option>
+            </select>
+          </div>
+          <input id="setApiName" type="text" spellcheck="false" placeholder="给这个 API 起个名字（可选，如 我的 DeepSeek）" />
+          <input id="setByokBase" type="text" inputmode="url" spellcheck="false" placeholder="API 地址，如 https://api.deepseek.com/v1" />
           <input id="setByokKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…（只存在本机浏览器，不会上传）" />
           <input id="setByokModel" type="text" spellcheck="false" placeholder="deepseek-chat / gpt-4o-mini / qwen-plus" />
           <div class="field-row">
             <button class="text-btn" id="testByokBtn" type="button">测试这个接口</button>
+            <button class="text-btn" id="saveApiBtn" type="button">加入常用</button>
             <span class="test-out" id="byokOut"></span>
           </div>
+          <div class="api-saved" id="apiSaved"></div>
         </div>
         <em id="accessHint"></em>
         <div class="field-row" id="usageCfg" style="display:none;gap:6px">
@@ -1218,6 +1236,18 @@
     }
   };
 
+  var API_PRESETS = [
+    { id: 'custom', name: '自定义 / 其他 OpenAI 兼容', kind: 'openai', base: '', model: '' },
+    { id: 'deepseek', name: 'DeepSeek', kind: 'openai', base: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+    { id: 'openai', name: 'OpenAI', kind: 'openai', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+    { id: 'claude', name: 'Claude（Anthropic）', kind: 'anthropic', base: 'https://api.anthropic.com/v1', model: 'claude-sonnet-4-5' },
+    { id: 'kimi', name: 'Kimi（Moonshot）', kind: 'openai', base: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k' },
+    { id: 'qwen', name: '通义千问（DashScope）', kind: 'openai', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
+    { id: 'doubao', name: '豆包（火山方舟）', kind: 'openai', base: 'https://ark.cn-beijing.volces.com/api/v3', model: '' },
+    { id: 'ollama', name: '本机 Ollama', kind: 'openai', base: 'http://127.0.0.1:11434/v1', model: 'deepseek-r1:7b' },
+    { id: 'siliconflow', name: '硅基流动', kind: 'openai', base: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-V3' }
+  ];
+
   function defaultSettings() {
     return {
       provider: 'deepseek',
@@ -1226,9 +1256,14 @@
       access: STANDALONE ? 'byok' : 'server',
       // 子智能体：先规划，再派子任务执行，最后汇总（只在自建后端模式可用）
       agentMode: false,
-      byokBase: 'https://api.deepseek.com/v1',
+      // 开源版不预置任何 API：地址、Key、模型都留空，由使用者自己添加
+      byokBase: '',
       byokKey: '',
-      byokModel: 'deepseek-chat',
+      byokModel: '',
+      byokKind: 'openai',
+      byokName: '',
+      apis: [],
+      activeApi: '',
       systemPrompt: '你是 DeepChat，一个简洁、可靠、有温度的 AI 助手。回答准确，条理清晰，默认使用简体中文。',
       autoSpeak: false,
       // 云端余额/密钥不可用时，自动改用本机 Ollama（同一台电脑上跑的模型）
@@ -1267,6 +1302,15 @@
     if (typeof raw.byokBase === 'string') base.byokBase = raw.byokBase.trim();
     if (typeof raw.byokKey === 'string') base.byokKey = raw.byokKey.trim();
     if (typeof raw.byokModel === 'string' && raw.byokModel.trim()) base.byokModel = raw.byokModel.trim();
+    if (raw.byokKind === 'openai' || raw.byokKind === 'anthropic') base.byokKind = raw.byokKind;
+    if (typeof raw.byokName === 'string') base.byokName = raw.byokName.trim();
+    if (Array.isArray(raw.apis)) {
+      base.apis = raw.apis.filter(function (a) { return a && typeof a === 'object' && a.base; }).map(function (a) {
+        return { id: String(a.id || ''), name: String(a.name || 'API'), kind: a.kind === 'anthropic' ? 'anthropic' : 'openai',
+          base: String(a.base || ''), key: String(a.key || ''), model: String(a.model || '') };
+      });
+    }
+    if (typeof raw.activeApi === 'string') base.activeApi = raw.activeApi;
     return base;
   }
 
@@ -2080,7 +2124,7 @@
     var mid = currentModel(pid);
     var info = modelInfo(pid, mid);
     var mode = accessMode();
-    $('#modelName').textContent = mode === 'byok' ? byokModel() : (mode === 'local' ? '本地演示' : (info ? info.name : mid));
+    $('#modelName').textContent = mode === 'byok' ? (byokModel() || '未配置 API') : (mode === 'local' ? '本地演示' : (info ? info.name : mid));
     var mb = $('#mediaBtn'); if (mb) mb.style.display = mode === 'server' ? '' : 'none';
     var ab = $('#agentBtn');
     if (ab) {
@@ -2201,21 +2245,203 @@
     return String((state.settings && state.settings.byokBase) || '').trim().replace(/\/+$/, '');
   }
   function byokModel() {
-    return String((state.settings && state.settings.byokModel) || '').trim() || 'deepseek-chat';
+    return String((state.settings && state.settings.byokModel) || '').trim();
   }
   function byokKey() {
     return String((state.settings && state.settings.byokKey) || '').trim();
   }
-  function byokEndpointFrom(raw) {
+  function byokKind() {
+    return state.settings && state.settings.byokKind === 'anthropic' ? 'anthropic' : 'openai';
+  }
+  function byokEndpointFrom(raw, kind) {
     var b = String(raw || '').trim().replace(/\/+$/, '');
     if (!b) throw new Error('还没填 API 地址');
     if (!/^https?:\/\//i.test(b)) throw new Error('API 地址要以 http:// 或 https:// 开头');
+    if (kind === 'anthropic') return /\/messages$/.test(b) ? b : b + '/messages';
     if (/\/chat\/completions$/.test(b)) return b;
     return b + '/chat/completions';
   }
-  function byokEndpoint() { return byokEndpointFrom(byokBase()); }
+  function byokEndpoint() { return byokEndpointFrom(byokBase(), byokKind()); }
+
+  function fillPresetOptions() {
+    var sel = $('#setPreset');
+    if (!sel || sel.options.length > 1) return;
+    API_PRESETS.forEach(function (p) {
+      var o = document.createElement('option');
+      o.value = p.id; o.textContent = p.name;
+      sel.appendChild(o);
+    });
+  }
+  function applyApiPreset(id) {
+    var p = null;
+    API_PRESETS.forEach(function (x) { if (x.id === id) p = x; });
+    if (!p) return;
+    $('#setApiKind').value = p.kind;
+    if (p.base) $('#setByokBase').value = p.base;
+    if (p.model) $('#setByokModel').value = p.model;
+    if (p.id !== 'custom' && !($('#setApiName').value || '').trim()) $('#setApiName').value = p.name;
+    var hint = $('#accessHint');
+    if (hint) hint.textContent = p.id === 'ollama'
+      ? '本机 Ollama：先在那台电脑运行 ollama serve（设 OLLAMA_ORIGINS=*），Key 留空即可。'
+      : '已填入 ' + p.name + ' 的地址和常用模型名；Key 请自己填，只存这台设备的浏览器。';
+  }
+  function renderSavedApis() {
+    var box = $('#apiSaved');
+    if (!box) return;
+    var list = state.settings.apis || [];
+    if (!list.length) {
+      box.innerHTML = '<em style="color:var(--muted);font-size:11.5px">还没有常用 API。填好地址和 Key 后点「加入常用」，以后一键切换。</em>';
+      return;
+    }
+    box.innerHTML = list.map(function (a) {
+      var host = '';
+      try { host = new URL(a.base).host; } catch (e) { host = a.base; }
+      return '<span class="api-chip' + (a.id === state.settings.activeApi ? ' active' : '') + '" data-api="' + escapeHtml(a.id) + '">' +
+        '<b>' + escapeHtml(a.name || 'API') + '</b><em>' + escapeHtml(host) + '</em>' +
+        '<button type="button" data-api-del="' + escapeHtml(a.id) + '" title="删除">×</button></span>';
+    }).join('');
+  }
+  function saveCurrentApi() {
+    var base = ($('#setByokBase').value || '').trim();
+    if (!base) { toast('先填 API 地址'); return; }
+    var name = ($('#setApiName').value || '').trim();
+    if (!name) { try { name = new URL(base).host; } catch (e) { name = '我的 API'; } }
+    var item = {
+      id: 'api_' + uid(),
+      name: name.slice(0, 24),
+      kind: $('#setApiKind').value === 'anthropic' ? 'anthropic' : 'openai',
+      base: base,
+      key: ($('#setByokKey').value || '').trim(),
+      model: ($('#setByokModel').value || '').trim()
+    };
+    var list = (state.settings.apis || []).filter(function (a) { return !(a.base === item.base && a.model === item.model); });
+    list.unshift(item);
+    state.settings.apis = list.slice(0, 12);
+    state.settings.activeApi = item.id;
+    state.settings.byokName = item.name;
+    state.settings.byokKind = item.kind;
+    state.settings.byokBase = item.base;
+    state.settings.byokKey = item.key;
+    state.settings.byokModel = item.model;
+    save();
+    renderSavedApis();
+    toast('已加入常用：' + item.name);
+  }
+  function useSavedApi(id) {
+    var a = (state.settings.apis || []).filter(function (x) { return x.id === id; })[0];
+    if (!a) return;
+    $('#setApiKind').value = a.kind === 'anthropic' ? 'anthropic' : 'openai';
+    $('#setApiName').value = a.name || '';
+    $('#setByokBase').value = a.base || '';
+    $('#setByokKey').value = a.key || '';
+    $('#setByokModel').value = a.model || '';
+    state.settings.activeApi = a.id;
+    state.settings.byokName = a.name || '';
+    state.settings.byokKind = a.kind === 'anthropic' ? 'anthropic' : 'openai';
+    state.settings.byokBase = a.base || '';
+    state.settings.byokKey = a.key || '';
+    state.settings.byokModel = a.model || '';
+    save();
+    renderSavedApis();
+  }
+  function removeSavedApi(id) {
+    state.settings.apis = (state.settings.apis || []).filter(function (x) { return x.id !== id; });
+    if (state.settings.activeApi === id) state.settings.activeApi = '';
+    save();
+    renderSavedApis();
+  }
 
   // 通用 OpenAI 兼容流式请求：自带 API Key 与本地 Ollama 共用
+  // Claude（Anthropic Messages API）：浏览器直连需要显式允许头
+  function anthropicSplit(req) {
+    var system = [];
+    var messages = [];
+    (req || []).forEach(function (m) {
+      if (!m) return;
+      if (m.role === 'system') { if (m.content) system.push(String(m.content)); return; }
+      messages.push({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '') });
+    });
+    return { system: system.join('\n\n'), messages: messages };
+  }
+
+  async function streamAnthropic(msg, req, ctl, paint, cfg) {
+    var parts = anthropicSplit(req);
+    var body = { model: cfg.model, max_tokens: cfg.maxTokens || 8192, stream: true, messages: parts.messages };
+    if (parts.system) body.system = parts.system;
+    var headers = {
+      'Content-Type': 'application/json',
+      'x-api-key': cfg.key || '',
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true'
+    };
+    var res;
+    try {
+      res = await fetch(cfg.url, { method: 'POST', headers: headers, body: JSON.stringify(body), signal: ctl.signal });
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw e;
+      throw new Error('连不上 ' + cfg.url + '（' + ((e && e.message) || '网络错误') + '）');
+    }
+    if (!res.ok) {
+      var eb = '';
+      try { eb = await res.text(); } catch (e2) {}
+      throw new Error('HTTP ' + res.status + (eb ? ' · ' + eb.slice(0, 300) : ''));
+    }
+    if (!res.body) throw new Error('浏览器不支持流式读取');
+    var reader = res.body.getReader();
+    var dec = new TextDecoder('utf-8');
+    var buf = '';
+    var usage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
+    for (;;) {
+      var chunk = await reader.read();
+      if (chunk.done) break;
+      buf += dec.decode(chunk.value, { stream: true });
+      var nl;
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        var line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (!line || line.indexOf('data:') !== 0) continue;
+        var payload = line.slice(5).trim();
+        if (!payload || payload === '[DONE]') continue;
+        var ev;
+        try { ev = JSON.parse(payload); } catch (e3) { continue; }
+        if (ev.type === 'error') throw new Error((ev.error && ev.error.message) || 'Claude 返回错误');
+        if (ev.type === 'message_start' && ev.message && ev.message.usage) {
+          usage.prompt_tokens = Number(ev.message.usage.input_tokens) || 0;
+        } else if (ev.type === 'content_block_delta' && ev.delta && ev.delta.type === 'text_delta') {
+          if (ev.delta.text) { msg.content += ev.delta.text; paint(); }
+        } else if (ev.type === 'message_delta' && ev.usage) {
+          usage.completion_tokens = Number(ev.usage.output_tokens) || usage.completion_tokens;
+        }
+      }
+    }
+    usage.total_tokens = usage.prompt_tokens + usage.completion_tokens;
+    if (usage.total_tokens) msg.usage = usage;
+  }
+
+  async function chatOnceAnthropic(messages, cfg, ctl, opts) {
+    var parts = anthropicSplit(messages);
+    var body = { model: cfg.model, max_tokens: opts.maxTokens || 4096, messages: parts.messages };
+    if (parts.system) body.system = parts.system;
+    var res = await fetch(cfg.url, {
+      method: 'POST', signal: ctl.signal,
+      headers: { 'Content-Type': 'application/json', 'x-api-key': cfg.key || '', 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify(body)
+    });
+    var raw = '';
+    try { raw = await res.text(); } catch (e2) {}
+    if (!res.ok) throw new Error('HTTP ' + res.status + (raw ? ' · ' + raw.slice(0, 300) : ''));
+    var j;
+    try { j = JSON.parse(raw); } catch (e3) { throw new Error('接口没有返回 JSON：' + raw.slice(0, 160)); }
+    if (j && j.type === 'error') throw new Error((j.error && j.error.message) || 'Claude 返回错误');
+    var text = (j && Array.isArray(j.content) ? j.content : []).filter(function (x) { return x && x.type === 'text'; }).map(function (x) { return x.text || ''; }).join('');
+    var u = null;
+    if (j && j.usage) {
+      u = { prompt_tokens: Number(j.usage.input_tokens) || 0, completion_tokens: Number(j.usage.output_tokens) || 0 };
+      u.total_tokens = u.prompt_tokens + u.completion_tokens;
+    }
+    return { text: text, usage: u };
+  }
+
   function normUsage(u) {
     if (!u) return null;
     var pin = Number(u.prompt_tokens != null ? u.prompt_tokens : u.input_tokens) || 0;
@@ -2226,6 +2452,7 @@
   }
 
   async function streamDirect(msg, req, ctl, paint, cfg) {
+    if (cfg.kind === 'anthropic') return streamAnthropic(msg, req, ctl, paint, cfg);
     var headers = { 'Content-Type': 'application/json' };
     if (cfg.key) headers.Authorization = 'Bearer ' + cfg.key;
     function bodyOf(useUsage) {
@@ -2331,6 +2558,7 @@
   // 一次性（非流式）调用，用于子智能体的规划与分步执行
   async function chatOnce(messages, cfg, ctl, opts) {
     opts = opts || {};
+    if (cfg.kind === 'anthropic') return chatOnceAnthropic(messages, cfg, ctl, opts);
     var headers = { 'Content-Type': 'application/json' };
     if (cfg.key) headers.Authorization = 'Bearer ' + cfg.key;
     var res;
@@ -2374,7 +2602,7 @@
 
   // 免后端子智能体：规划 → 分步执行 → 主智能体流式汇总
   async function runClientAgent(s, msg, req, ctl, paint, t0) {
-    var cfg = { url: byokEndpoint(), model: byokModel(), key: byokKey(), withUsage: true };
+    var cfg = { url: byokEndpoint(), model: byokModel(), key: byokKey(), kind: byokKind(), withUsage: true };
     var model = byokModel();
     msg.agent = { steps: [], phase: 'plan', ms: 0 };
     paint();
@@ -2671,6 +2899,11 @@
       toast('当前页面未连接后端：可在设置里改成「自带 API Key」或「本地演示」');
       return;
     }
+    if (accessMode() === 'byok' && (!byokBase() || !byokModel())) {
+      toast('还没配置 API：先选服务商（或自己填地址），再填 Key 和模型');
+      openSettings();
+      return;
+    }
 
     var req = buildRequest(s);
     var msg = { role: 'assistant', content: '', reasoning: '', files: [], ts: Date.now(), pending: true, done: false, thinkMs: null };
@@ -2806,7 +3039,7 @@
         if (accessMode() === 'local') {
           await streamLocal(msg, req, ctl, paint);
         } else {
-          await streamByokResilient(msg, req, ctl, paint, { url: byokEndpoint(), model: byokModel(), key: byokKey(), withUsage: true });
+          await streamByokResilient(msg, req, ctl, paint, { url: byokEndpoint(), model: byokModel(), key: byokKey(), kind: byokKind(), withUsage: true });
         }
       } catch (err) {
         if (err && err.name === 'AbortError') {
@@ -3393,9 +3626,14 @@
     $('#setOllamaBase').value = st.ollamaBase || 'http://127.0.0.1:11434';
     $('#setOllamaModel').value = st.ollamaModel || 'deepseek-r1:7b';
     $('#setAccess').value = accessMode();
+    fillPresetOptions();
+    $('#setPreset').value = '';
+    $('#setApiKind').value = st.byokKind === 'anthropic' ? 'anthropic' : 'openai';
+    $('#setApiName').value = st.byokName || '';
     $('#setByokBase').value = st.byokBase || '';
     $('#setByokKey').value = st.byokKey || '';
     $('#setByokModel').value = st.byokModel || '';
+    renderSavedApis();
     $('#setPriceIn').value = st.priceIn != null ? st.priceIn : 2;
     $('#setPriceOut').value = st.priceOut != null ? st.priceOut : 8;
     $('#setBalanceStart').value = st.balanceStart != null ? st.balanceStart : 0;
@@ -3425,7 +3663,7 @@
     hint.textContent = mode === 'server'
       ? '请求发到你自己部署的后端，API 密钥只存在服务端环境变量，浏览器拿不到。'
       : mode === 'byok'
-        ? '浏览器直接请求你填的接口，密钥只写进本机 localStorage；任何 OpenAI 兼容接口都行（DeepSeek、Moonshot、OpenAI、硅基流动、vLLM、Ollama…）。'
+        ? '开源版不预置任何 API。选服务商或自己填地址、Key、模型；任何 OpenAI 兼容接口和 Claude 都能用，密钥只写进本机 localStorage。'
         : '完全离线的演示：不发送任何网络请求，回复来自页面内置文本，适合做静态展示或看界面。';
   }
 
@@ -3435,16 +3673,23 @@
     out.textContent = '检测中…';
     out.className = 'test-out';
     try {
-      var url = byokEndpointFrom($('#setByokBase').value);
+      var kind = $('#setApiKind').value === 'anthropic' ? 'anthropic' : 'openai';
+      var url = byokEndpointFrom($('#setByokBase').value, kind);
       var key = ($('#setByokKey').value || '').trim();
-      var model = ($('#setByokModel').value || '').trim() || 'deepseek-chat';
+      var model = ($('#setByokModel').value || '').trim();
+      if (!model) { out.textContent = '先填模型名'; out.className = 'test-out bad'; btn.disabled = false; return; }
       var headers = { 'Content-Type': 'application/json' };
-      if (key) headers.Authorization = 'Bearer ' + key;
-      var res = await fetch(url, {
-        method: 'POST',
-        headers: headers,
-        body: JSON.stringify({ model: model, messages: [{ role: 'user', content: 'ping' }], stream: false, max_tokens: 8 })
-      });
+      var payload;
+      if (kind === 'anthropic') {
+        headers['x-api-key'] = key;
+        headers['anthropic-version'] = '2023-06-01';
+        headers['anthropic-dangerous-direct-browser-access'] = 'true';
+        payload = { model: model, max_tokens: 8, messages: [{ role: 'user', content: 'ping' }] };
+      } else {
+        if (key) headers.Authorization = 'Bearer ' + key;
+        payload = { model: model, messages: [{ role: 'user', content: 'ping' }], stream: false, max_tokens: 8 };
+      }
+      var res = await fetch(url, { method: 'POST', headers: headers, body: JSON.stringify(payload) });
       if (!res.ok) {
         var t = '';
         try { t = await res.text(); } catch (e) {}
@@ -3477,7 +3722,9 @@
     state.settings.access = $('#setAccess').value;
     state.settings.byokBase = ($('#setByokBase').value || '').trim();
     state.settings.byokKey = ($('#setByokKey').value || '').trim();
-    state.settings.byokModel = ($('#setByokModel').value || '').trim() || 'deepseek-chat';
+    state.settings.byokModel = ($('#setByokModel').value || '').trim();
+    state.settings.byokKind = $('#setApiKind').value === 'anthropic' ? 'anthropic' : 'openai';
+    state.settings.byokName = ($('#setApiName').value || '').trim();
     state.settings.priceIn = Math.max(0, Number($('#setPriceIn').value) || 0);
     state.settings.priceOut = Math.max(0, Number($('#setPriceOut').value) || 0);
     state.settings.balanceStart = Math.max(0, Number($('#setBalanceStart').value) || 0);
@@ -4192,6 +4439,15 @@
     });
     $('#setAccess').addEventListener('change', syncAccessFields);
     var tbb = $('#testByokBtn'); if (tbb) tbb.addEventListener('click', testByok);
+    var sp = $('#setPreset'); if (sp) sp.addEventListener('change', function () { applyApiPreset(this.value); });
+    var sab = $('#saveApiBtn'); if (sab) sab.addEventListener('click', saveCurrentApi);
+    var saved = $('#apiSaved');
+    if (saved) saved.addEventListener('click', function (e) {
+      var del = e.target.closest('[data-api-del]');
+      if (del) { removeSavedApi(del.getAttribute('data-api-del')); return; }
+      var chip = e.target.closest('[data-api]');
+      if (chip) useSavedApi(chip.getAttribute('data-api'));
+    });
     $('#testSpeakBtn').addEventListener('click', ttsTest);
     $('#setProvider').addEventListener('change', function () {
       syncSettingsFields(this.value);
