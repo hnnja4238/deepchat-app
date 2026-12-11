@@ -924,6 +924,10 @@
               <span class="mi-body"><span class="mi-name">Kimi K3</span><span class="mi-desc">均衡快速，日常通用</span></span>
               <span class="mi-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px"><path d="M20 6L9 17l-5-5"/></svg></span>
             </button>
+            <button class="menu-item" id="menuCustomApi" role="menuitem">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.2 1.2"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.2-1.2"/></svg>
+              <span class="mi-body"><span class="mi-name">自定义 BASE URL</span><span class="mi-desc">中转站、代理或任意 OpenAI 兼容接口</span></span>
+            </button>
             <button class="menu-item" id="menuMedia" role="menuitem">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.2" cy="9.2" r="1.5"/><path d="M4.5 17l4.6-4.6a1.7 1.7 0 0 1 2.4 0l2.1 2.1 1.6-1.6a1.7 1.7 0 0 1 2.4 0l2.9 2.9"/></svg>
               <span class="mi-body"><span class="mi-name">图片 / 视频生成</span><span class="mi-desc">Seedream 5.0 · Seedance 2.5</span></span>
@@ -1139,7 +1143,11 @@
             </select>
           </div>
           <input id="setApiName" type="text" spellcheck="false" placeholder="给这个 API 起个名字（可选，如 我的 DeepSeek）" />
-          <input id="setByokBase" type="text" inputmode="url" spellcheck="false" placeholder="API 地址，如 https://api.deepseek.com/v1" />
+          <div class="field" style="gap:4px;margin:0">
+            <span>自定义 BASE URL</span>
+            <input id="setByokBase" type="text" inputmode="url" spellcheck="false" placeholder="https://your-proxy.com/v1" />
+            <em id="byokEndpointPreview" class="test-out">粘贴中转站或代理地址，通常以 /v1 结尾。</em>
+          </div>
           <input id="setByokKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…（只存在本机浏览器，不会上传）" />
           <input id="setByokModel" type="text" spellcheck="false" placeholder="deepseek-chat / gpt-4o-mini / qwen-plus" />
           <div class="field-row">
@@ -1276,7 +1284,7 @@
   };
 
   var API_PRESETS = [
-    { id: 'custom', name: '自定义 / 其他 OpenAI 兼容', kind: 'openai', base: '', model: '' },
+    { id: 'custom', name: '自定义 BASE URL（中转站 / 代理）', kind: 'openai', base: '', model: '' },
     { id: 'deepseek', name: 'DeepSeek', kind: 'openai', base: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
     { id: 'openai', name: 'OpenAI', kind: 'openai', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
     { id: 'claude', name: 'Claude（Anthropic）', kind: 'anthropic', base: 'https://api.anthropic.com/v1', model: 'claude-sonnet-4-5' },
@@ -2455,6 +2463,25 @@
   }
   function byokEndpoint() { return byokEndpointFrom(byokBase(), byokKind()); }
 
+  function renderByokEndpointPreview() {
+    var out = $('#byokEndpointPreview');
+    if (!out) return;
+    var raw = ($('#setByokBase').value || '').trim();
+    var kind = $('#setApiKind').value === 'anthropic' ? 'anthropic' : 'openai';
+    out.className = 'test-out';
+    if (!raw) {
+      out.textContent = '粘贴中转站或代理地址，通常以 /v1 结尾。';
+      return;
+    }
+    try {
+      out.textContent = '最终请求：' + byokEndpointFrom(raw, kind);
+      out.className = 'test-out ok';
+    } catch (e) {
+      out.textContent = (e && e.message) || 'BASE URL 格式不正确';
+      out.className = 'test-out bad';
+    }
+  }
+
   function fillPresetOptions() {
     var sel = $('#setPreset');
     if (!sel || sel.options.length > 1) return;
@@ -2469,13 +2496,29 @@
     API_PRESETS.forEach(function (x) { if (x.id === id) p = x; });
     if (!p) return;
     $('#setApiKind').value = p.kind;
-    if (p.base) $('#setByokBase').value = p.base;
-    if (p.model) $('#setByokModel').value = p.model;
-    if (p.id !== 'custom' && !($('#setApiName').value || '').trim()) $('#setApiName').value = p.name;
+    if (p.id === 'custom') {
+      // 自定义 BASE URL：清掉上一个服务商的地址和模型，避免误用旧地址
+      $('#setByokBase').value = '';
+      $('#setByokModel').value = '';
+      if (!($('#setApiName').value || '').trim()) $('#setApiName').value = '自定义 API';
+    } else {
+      if (p.base) $('#setByokBase').value = p.base;
+      if (p.model) $('#setByokModel').value = p.model;
+      if (!($('#setApiName').value || '').trim()) $('#setApiName').value = p.name;
+    }
     var hint = $('#accessHint');
     if (hint) hint.textContent = p.id === 'ollama'
       ? '本机 Ollama：先在那台电脑运行 ollama serve（设 OLLAMA_ORIGINS=*），Key 留空即可。'
-      : '已填入 ' + p.name + ' 的地址和常用模型名；Key 请自己填，只存这台设备的浏览器。';
+      : p.id === 'custom'
+        ? '把中转站 / 代理的 BASE URL 粘进来，通常以 /v1 结尾；Claude 原生接口就选上面的「Claude（Anthropic）」。'
+        : '已填入 ' + p.name + ' 的地址和常用模型名；Key 请自己填，只存这台设备的浏览器。';
+    renderByokEndpointPreview();
+    if (p.id === 'custom') {
+      setTimeout(function () {
+        var input = $('#setByokBase');
+        if (input) { input.focus(); if (input.scrollIntoView) input.scrollIntoView({ block: 'center' }); }
+      }, 80);
+    }
   }
   function renderSavedApis() {
     var box = $('#apiSaved');
@@ -2494,8 +2537,9 @@
     }).join('');
   }
   function saveCurrentApi() {
-    var base = ($('#setByokBase').value || '').trim();
-    if (!base) { toast('先填 API 地址'); return; }
+    var base = ($('#setByokBase').value || '').trim().replace(/\/+$/, '');
+    if (!base) { toast('先填自定义 BASE URL'); return; }
+    if (!/^https?:\/\//i.test(base)) { toast('BASE URL 要以 http:// 或 https:// 开头'); return; }
     var name = ($('#setApiName').value || '').trim();
     if (!name) { try { name = new URL(base).host; } catch (e) { name = '我的 API'; } }
     var item = {
@@ -3886,6 +3930,7 @@
     $('#setByokBase').value = st.byokBase || '';
     $('#setByokKey').value = st.byokKey || '';
     $('#setByokModel').value = st.byokModel || '';
+    renderByokEndpointPreview();
     renderSavedApis();
     $('#setPriceIn').value = st.priceIn != null ? st.priceIn : 2;
     $('#setPriceOut').value = st.priceOut != null ? st.priceOut : 8;
@@ -3976,7 +4021,7 @@
     state.settings.ollamaBase = ($('#setOllamaBase').value || '').trim() || 'http://127.0.0.1:11434';
     state.settings.ollamaModel = ($('#setOllamaModel').value || '').trim() || 'deepseek-r1:7b';
     state.settings.access = $('#setAccess').value;
-    state.settings.byokBase = ($('#setByokBase').value || '').trim();
+    state.settings.byokBase = ($('#setByokBase').value || '').trim().replace(/\/+$/, '');
     state.settings.byokKey = ($('#setByokKey').value || '').trim();
     state.settings.byokModel = ($('#setByokModel').value || '').trim();
     state.settings.byokKind = $('#setApiKind').value === 'anthropic' ? 'anthropic' : 'openai';
@@ -4618,6 +4663,16 @@
       $('#modelPill').setAttribute('aria-expanded', menu.classList.contains('open') ? 'true' : 'false');
     });
     menu.addEventListener('click', function (e) {
+      if (e.target.closest('#menuCustomApi')) {
+        menu.classList.remove('open');
+        state.settings.access = 'byok';
+        save();
+        openSettings();
+        $('#setAccess').value = 'byok';
+        syncAccessFields();
+        applyApiPreset('custom');
+        return;
+      }
       var item = e.target.closest('.menu-item');
       if (item) {
         if (item.classList.contains('disabled')) {
@@ -4726,6 +4781,8 @@
       toast(state.settings.webSearch ? '联网搜索已开启：每次提问先搜网页' : '联网搜索已关闭');
     });
     var sp = $('#setPreset'); if (sp) sp.addEventListener('change', function () { applyApiPreset(this.value); });
+    var sbb = $('#setByokBase'); if (sbb) sbb.addEventListener('input', renderByokEndpointPreview);
+    var sak = $('#setApiKind'); if (sak) sak.addEventListener('change', renderByokEndpointPreview);
     var sab = $('#saveApiBtn'); if (sab) sab.addEventListener('click', saveCurrentApi);
     var saved = $('#apiSaved');
     if (saved) saved.addEventListener('click', function (e) {
