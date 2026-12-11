@@ -127,6 +127,9 @@ function allowedPath(pathname) {
   if (pathname === '/api/chat/stream') return true;
   if (pathname === '/api/chat/stop') return true;
   if (pathname === '/api/data/sessions') return true;
+  if (pathname === '/api/balance') return true;
+  if (pathname === '/api/agent/stream') return true;
+  if (pathname === '/api/agent/stop') return true;
   if (pathname.startsWith('/api/developer/')) return true;
   if (pathname.startsWith('/api/files/')) return true;
   if (pathname.startsWith('/api/media/')) return true;

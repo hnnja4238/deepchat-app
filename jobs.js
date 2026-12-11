@@ -224,7 +224,11 @@ async function run(job, resume) {
         'Content-Type': 'application/json',
         Authorization: 'Bearer ' + provider.apiKey,
       },
-      body: JSON.stringify({ model: job.model, messages, stream: true, max_tokens: job.maxTokens }),
+      body: JSON.stringify(Object.assign(
+        { model: job.model, messages, stream: true, max_tokens: job.maxTokens },
+        // 只有 DeepSeek 确认支持 stream_options；其他家不传，避免 400
+        job.providerId === 'deepseek' ? { stream_options: { include_usage: true } } : {}
+      )),
       signal: controller.signal,
     });
   } catch (e) {
@@ -281,6 +285,10 @@ async function run(job, resume) {
         if (!payload || payload === '[DONE]') continue;
         let json;
         try { json = JSON.parse(payload); } catch (e) { continue; }
+        if (json && json.usage) {
+          job.usage = json.usage;
+          emit(job, { usage: json.usage });
+        }
         const delta = json && json.choices && json.choices[0] && json.choices[0].delta;
         if (!delta) continue;
         const content = typeof delta.content === 'string' ? delta.content : '';

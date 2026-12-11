@@ -721,6 +721,28 @@
   @media (prefers-reduced-motion:reduce){
     *{animation-duration:.001s!important;transition-duration:.001s!important}
   }
+/* ===== 子智能体 / 用量 / 余额 ===== */
+.agent-btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border-radius:999px;border:1px solid var(--line);background:rgba(127,127,127,.05);color:var(--text-2);font-size:12.5px;cursor:pointer;transition:.16s;white-space:nowrap}
+.agent-btn svg{width:15px;height:15px}
+.agent-btn:hover{color:var(--text);border-color:rgba(77,107,254,.45)}
+.agent-btn.on{color:#fff;background:var(--accent);border-color:var(--accent);box-shadow:0 6px 16px rgba(77,107,254,.28)}
+.balance-chip{height:28px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:rgba(127,127,127,.05);color:var(--text-2);font-size:12px;font-variant-numeric:tabular-nums;cursor:pointer}
+.balance-chip:hover{color:var(--text)}
+.balance-chip.low{color:#e5484d;border-color:rgba(229,72,77,.35)}
+.agent-panel{margin:0 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:rgba(77,107,254,.04)}
+.agent-head{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-2);margin-bottom:7px}
+.agent-spark{color:var(--accent);font-style:normal}
+.agent-step{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12.5px;color:var(--text-2)}
+.agent-dot{width:7px;height:7px;border-radius:50%;background:#c9cdd8;flex:none}
+.agent-step.run .agent-dot{background:var(--accent);animation:agentPulse 1s infinite}
+.agent-step.ok .agent-dot{background:#30a46c}
+.agent-step.bad .agent-dot{background:#e5484d}
+.agent-title{color:var(--text);max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agent-role{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:0 5px;white-space:nowrap}
+.agent-meta{margin-left:auto;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.msg-stat{margin-top:2px;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+@keyframes agentPulse{0%,100%{opacity:1}50%{opacity:.3}}
+@media (max-width:720px){.agent-btn span{display:none}.agent-btn{padding:0 9px}}
 </style>
 </head>
 <body>
@@ -878,6 +900,11 @@
             </button>
           </div>
         </div>
+        <button class="agent-btn" id="agentBtn" title="子智能体：先拆任务，再派子智能体执行，最后汇总" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.2"/><circle cx="5" cy="18" r="2.2"/><circle cx="19" cy="18" r="2.2"/><path d="M12 7.2v4.2M6.6 16.2l3.6-3M17.4 16.2l-3.6-3"/></svg>
+          <span>子智能体</span>
+        </button>
+        <button class="balance-chip" id="balanceChip" title="API 余额（点击刷新）" hidden>¥--</button>
         <button class="icon-btn" id="mediaBtn" title="图片 / 视频生成" aria-label="图片 / 视频生成">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.2" cy="9.2" r="1.5"/><path d="M4.5 17l4.6-4.6a1.7 1.7 0 0 1 2.4 0l2.1 2.1 1.6-1.6a1.7 1.7 0 0 1 2.4 0l2.9 2.9"/><path d="M17.5 3.2l.55 1.55L19.6 5.3l-1.55.55-.55 1.55-.55-1.55L15.4 5.3l1.55-.55z"/></svg>
         </button>
@@ -1053,7 +1080,7 @@
           <span>CPU · 内存 · 网络 · 进程 · 服务</span>
           <button class="text-btn" id="devMonitorBtn" type="button">打开监控 →</button>
         </div>
-        <em>仅 dev@example.com 可见；不显示任何 API Key。</em>
+        <em>仅开发者账号可见；不显示任何 API Key。</em>
       </div>
       <div class="field" id="accessField">
         <span>接入方式</span>
@@ -1178,6 +1205,8 @@
       models: { deepseek: 'deepseek-v4-pro', kimi: 'kimi-k3.1-pro' },
       // 接入方式：server=自建后端（密钥只在服务端）；byok=自带 API Key（浏览器直连）；local=本地演示（不发任何请求）
       access: 'server',
+      // 子智能体：先规划，再派子任务执行，最后汇总（只在自建后端模式可用）
+      agentMode: false,
       byokBase: 'https://api.deepseek.com/v1',
       byokKey: '',
       byokModel: 'deepseek-chat',
@@ -1208,6 +1237,7 @@
     if (typeof raw.ollamaBase === 'string' && raw.ollamaBase.trim()) base.ollamaBase = raw.ollamaBase.trim();
     if (typeof raw.ollamaModel === 'string' && raw.ollamaModel.trim()) base.ollamaModel = raw.ollamaModel.trim();
     if (raw.access === 'server' || raw.access === 'byok' || raw.access === 'local') base.access = raw.access;
+    if (typeof raw.agentMode === 'boolean') base.agentMode = raw.agentMode;
     if (typeof raw.byokBase === 'string') base.byokBase = raw.byokBase.trim();
     if (typeof raw.byokKey === 'string') base.byokKey = raw.byokKey.trim();
     if (typeof raw.byokModel === 'string' && raw.byokModel.trim()) base.byokModel = raw.byokModel.trim();
@@ -1858,8 +1888,10 @@
       '<div class="avatar">' + I.star + '</div>' +
       '<div class="msg-main">' +
       (showThink ? thinkHtml(m) : '') +
+      '<div class="agent-panel"></div>' +
       '<div class="md"></div>' +
       '<div class="files"></div>' +
+      '<div class="msg-stat"></div>' +
       (m.error ? '<div class="bubble-err">' + I.alert + '<span>' + escapeHtml(m.error) + '</span></div>' : '') +
       '<div class="msg-actions">' +
       '<button class="act act-speak" title="朗读回复" aria-pressed="false"' + (m.pending ? ' disabled' : '') + '>' + I.speak + '<span>朗读</span></button>' +
@@ -1868,10 +1900,52 @@
       '</div>' +
       '</div>';
     el.querySelector('.md').innerHTML = m.content ? mdToHtml(m.content) : '';
+    renderAgentPanel(el.querySelector('.agent-panel'), m);
+    renderMsgStat(el.querySelector('.msg-stat'), m);
     renderFiles(el.querySelector('.files'), m.files);
     var inner = el.querySelector('.think-inner');
     if (inner && m.reasoning) inner.textContent = m.reasoning;
     return el;
+  }
+
+  function fmtNum(n) {
+    var v = Number(n) || 0;
+    return v.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+
+  function renderAgentPanel(el, m) {
+    if (!el) return;
+    var a = m.agent;
+    if (!a || (!a.steps || !a.steps.length) && a.phase !== 'plan') { el.innerHTML = ''; el.style.display = 'none'; return; }
+    var steps = a.steps || [];
+    var doneCount = steps.filter(function (x) { return x.status === 'done'; }).length;
+    var head = '子智能体 · ' + doneCount + '/' + steps.length + ' 完成';
+    if (a.phase === 'plan' && !steps.length) head = '正在拆解任务…';
+    if (a.phase === 'merge') head += ' · 主智能体汇总中';
+    var html = '<div class="agent-head"><i class="agent-spark">✦</i>' + escapeHtml(head) + '</div>';
+    steps.forEach(function (st) {
+      var cls = st.status === 'done' ? 'ok' : (st.status === 'error' ? 'bad' : (st.status === 'running' ? 'run' : ''));
+      var meta = st.status === 'running' ? '进行中…' : (st.status === 'pending' ? '等待' : (st.ms ? (st.ms / 1000).toFixed(1) + 's' : ''));
+      if (st.tokens) meta += ' · ' + fmtNum(st.tokens) + ' tok';
+      html += '<div class="agent-step ' + cls + '"><span class="agent-dot"></span>' +
+        '<span class="agent-title">' + escapeHtml(st.title || ('子任务 ' + (st.i + 1))) + '</span>' +
+        (st.role ? '<span class="agent-role">' + escapeHtml(String(st.role).slice(0, 18)) + '</span>' : '') +
+        '<span class="agent-meta">' + escapeHtml(meta) + '</span></div>';
+    });
+    el.innerHTML = html;
+    el.style.display = '';
+  }
+
+  function renderMsgStat(el, m) {
+    if (!el) return;
+    var bits = [];
+    if (m.usage && (m.usage.total_tokens || m.usage.total)) {
+      bits.push(fmtNum(m.usage.total_tokens || m.usage.total) + ' tokens');
+    }
+    if (m.elapsed != null && m.done) bits.push((m.elapsed / 1000).toFixed(1) + 's');
+    if (!m.done && m.pending) bits.push('生成中…');
+    el.textContent = bits.join(' · ');
+    el.style.display = bits.length ? '' : 'none';
   }
 
   function renderMessages() {
@@ -1904,6 +1978,14 @@
     var mode = accessMode();
     $('#modelName').textContent = mode === 'byok' ? byokModel() : (mode === 'local' ? '本地演示' : (info ? info.name : mid));
     var mb = $('#mediaBtn'); if (mb) mb.style.display = mode === 'server' ? '' : 'none';
+    var ab = $('#agentBtn');
+    if (ab) {
+      ab.style.display = mode === 'server' ? '' : 'none';
+      var on = Boolean(state.settings.agentMode);
+      ab.classList.toggle('on', on);
+      ab.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    var bc = $('#balanceChip'); if (bc) bc.style.display = mode === 'server' ? '' : 'none';
     $$('#modelMenu .menu-item').forEach(function (b) {
       b.classList.toggle('active', b.dataset.provider === pid && b.dataset.model === mid);
     });
@@ -2184,6 +2266,127 @@
     }
   }
 
+  // 子智能体：规划 → 逐步执行 → 主智能体汇总；断线用 run id + 序号续传
+  async function runAgentCompletion(s, msg, req, ctl, paint, t0) {
+    var pid = state.settings.provider;
+    var mid = currentModel(pid);
+    var runId = null;
+    var lastSeq = 0;
+    var finished = false;
+    var reconnect = 0;
+    msg.agent = { steps: [], phase: 'plan', ms: 0 };
+
+    while (!finished) {
+      var res = null;
+      try {
+        if (!runId) {
+          res = await fetch(apiURL('/api/agent/stream'), {
+            method: 'POST',
+            headers: authHeaders(true),
+            body: JSON.stringify({ provider: pid, model: mid, messages: req }),
+            signal: ctl.signal
+          });
+        } else {
+          res = await fetch(apiURL('/api/agent/stream?id=' + encodeURIComponent(runId) + '&from=' + lastSeq), {
+            method: 'GET',
+            headers: authHeaders(false),
+            signal: ctl.signal
+          });
+        }
+      } catch (e0) {
+        if (e0 && e0.name === 'AbortError') throw e0;
+        if (!runId) throw e0;
+        reconnect += 1;
+        toast('连接中断，正在恢复子智能体…');
+        await new Promise(function (r) { setTimeout(r, Math.min(1000 * Math.pow(1.5, Math.min(reconnect, 6)), 8000)); });
+        continue;
+      }
+
+      var headerRun = res.headers.get('X-Agent-Run');
+      if (headerRun) { runId = headerRun; ui.agentRunId = runId; }
+
+      if (!res.ok) {
+        var body = '';
+        try { body = await res.text(); } catch (e2) { body = ''; }
+        throw new Error(friendlyError(res.status, body));
+      }
+      if (!res.body) throw new Error('当前浏览器不支持流式响应');
+
+      var reader = res.body.getReader();
+      var decoder = new TextDecoder('utf-8');
+      var buffer = '';
+      var streamError = null;
+      var frameDone = false;
+
+      try {
+        while (true) {
+          var chunk = await reader.read();
+          if (chunk.done) break;
+          buffer += decoder.decode(chunk.value, { stream: true });
+          var idx;
+          while ((idx = buffer.indexOf('\n')) >= 0) {
+            var line = buffer.slice(0, idx).trim();
+            buffer = buffer.slice(idx + 1);
+            if (!line || line.charAt(0) === ':' || line.indexOf('data:') !== 0) continue;
+            var payload = line.slice(5).trim();
+            if (!payload) continue;
+            var ev;
+            try { ev = JSON.parse(payload); } catch (e3) { continue; }
+            if (typeof ev.seq === 'number' && ev.seq > lastSeq) lastSeq = ev.seq;
+            if (ev.type === 'hello' && ev.id) { runId = ev.id; ui.agentRunId = runId; }
+            else if (ev.type === 'plan') {
+              msg.agent.steps = (ev.steps || []).map(function (x) {
+                return { i: x.i, title: x.title, role: x.role, status: 'pending', ms: 0, tokens: 0 };
+              });
+              msg.agent.phase = 'exec';
+            } else if (ev.type === 'step') {
+              var st = msg.agent.steps[ev.i];
+              if (st) {
+                st.status = ev.status || st.status;
+                if (ev.ms) st.ms = ev.ms;
+                if (ev.tokens) st.tokens = ev.tokens;
+                if (ev.error) st.error = ev.error;
+              }
+            } else if (ev.type === 'phase') {
+              if (ev.phase) msg.agent.phase = ev.phase;
+              if (ev.ms) msg.agent.ms = ev.ms;
+            } else if (ev.type === 'reasoning') {
+              msg.reasoning += ev.text || '';
+            } else if (ev.type === 'delta') {
+              msg.content += ev.text || '';
+            } else if (ev.type === 'usage') {
+              msg.usage = ev.usage;
+              if (ev.ms) msg.agent.ms = ev.ms;
+              if (ev.steps) {
+                ev.steps.forEach(function (x) {
+                  var cur = msg.agent.steps[x.i];
+                  if (cur) { cur.status = x.status || cur.status; cur.ms = x.ms || cur.ms; cur.tokens = x.tokens || cur.tokens; }
+                });
+              }
+            } else if (ev.type === 'notice') {
+              toast(ev.message);
+            } else if (ev.type === 'error') {
+              streamError = ev.message || '子智能体运行失败';
+            } else if (ev.type === 'done') {
+              frameDone = true;
+              if (ev.ms) msg.agent.ms = ev.ms;
+            }
+            paint();
+          }
+          if (streamError || frameDone) break;
+        }
+      } catch (e4) {
+        if (e4 && e4.name === 'AbortError') throw e4;
+      }
+
+      if (streamError) throw new Error(streamError);
+      if (frameDone) { finished = true; break; }
+      reconnect += 1;
+      toast('连接中断，正在恢复子智能体…');
+      await new Promise(function (r) { setTimeout(r, Math.min(1000 * Math.pow(1.5, Math.min(reconnect, 6)), 8000)); });
+    }
+  }
+
   async function runCompletion() {
     var s = cur();
     if (!s || ui.generating) return;
@@ -2209,6 +2412,8 @@
 
     var refs = {
       node: node,
+      agent: node.querySelector('.agent-panel'),
+      stat: node.querySelector('.msg-stat'),
       md: node.querySelector('.md'),
       files: node.querySelector('.files'),
       think: node.querySelector('.think'),
@@ -2227,6 +2432,9 @@
 
     function paint() {
       var atBottom = nearBottom();
+      if (!msg.done) msg.elapsed = performance.now() - t0;
+      renderAgentPanel(refs.agent, msg);
+      renderMsgStat(refs.stat, msg);
       if (refs.think) {
         var secs = ((msg.thinkMs != null ? msg.thinkMs : (performance.now() - t0)) / 1000).toFixed(msg.done ? 1 : 0);
         refs.label.textContent = msg.done
@@ -2246,6 +2454,7 @@
     }
 
     function finalizeMessage() {
+      if (tick) { clearInterval(tick); tick = null; }
       if (msg.thinkMs == null && msg.reasoning) msg.thinkMs = performance.now() - t0;
       msg.pending = false;
       msg.done = true;
@@ -2278,11 +2487,25 @@
       ui.generating = false;
       ui.controller = null;
       ui.activeJobId = null;
+      ui.agentRunId = null;
       syncSend();
       s.updatedAt = Date.now();
       renderSidebar();
       save();
       inputEl.focus();
+    }
+
+    if (accessMode() === 'server' && state.settings.agentMode) {
+      try {
+        await runAgentCompletion(s, msg, req, ctl, paint, t0);
+      } catch (err) {
+        if (err && err.name === 'AbortError') msg.stopped = true;
+        else msg.error = (err && err.message) || '子智能体运行失败';
+      } finally {
+        finalizeMessage();
+        refreshBalance();
+      }
+      return;
     }
 
     if (accessMode() !== 'server') {
@@ -2308,6 +2531,7 @@
       return;
     }
 
+    var tick = setInterval(function () { if (!msg.done) paint(); }, 500);
     try {
       var pid = state.settings.provider;
       var mid = currentModel(pid);
@@ -2425,6 +2649,10 @@
                 toast(json.notice);
                 continue;
               }
+              if (json.usage) {
+                msg.usage = json.usage;
+                continue;
+              }
               if (typeof json.seq === 'number') {
                 if (json.seq <= lastSeq) continue;
                 lastSeq = json.seq;
@@ -2529,6 +2757,16 @@
   }
 
   function stopGeneration() {
+    if (ui.agentRunId) {
+      try {
+        fetch(apiURL('/api/agent/stop'), {
+          method: 'POST',
+          headers: authHeaders(true),
+          body: JSON.stringify({ run: ui.agentRunId })
+        }).catch(function () {});
+      } catch (e) { /* 忽略 */ }
+      ui.agentRunId = null;
+    }
     if (ui.activeJobId) {
       try {
         apiFetch('/api/chat/stop', {
@@ -2988,6 +3226,24 @@
       out.className = 'test-out bad';
     }
     btn.disabled = false;
+  }
+
+  async function refreshBalance() {
+    var chip = $('#balanceChip');
+    if (!chip) return;
+    if (accessMode() !== 'server') { chip.hidden = true; return; }
+    try {
+      var res = await fetch(apiURL('/api/balance'), { headers: { Accept: 'application/json', 'ngrok-skip-browser-warning': 'true' } });
+      if (!res.ok) { chip.hidden = true; return; }
+      var j = await res.json();
+      var p = j && j.providers && j.providers[state.settings.provider];
+      if (!p || !p.configured || p.balance == null) { chip.hidden = true; return; }
+      var label = PROVIDERS[state.settings.provider] ? PROVIDERS[state.settings.provider].label : '';
+      chip.hidden = false;
+      chip.textContent = '¥' + Number(p.balance).toFixed(2);
+      chip.classList.toggle('low', Number(p.balance) <= 1);
+      chip.title = label + ' 余额 ¥' + Number(p.balance).toFixed(2) + '（点击刷新）';
+    } catch (e) { chip.hidden = true; }
   }
 
   async function checkBackend() {
@@ -3583,6 +3839,14 @@
     $('#saveCfg').addEventListener('click', saveSettings);
     $('#testBtn').addEventListener('click', testConnection);
     $('#testOllamaBtn').addEventListener('click', testOllama);
+    $('#agentBtn').addEventListener('click', function () {
+      if (accessMode() !== 'server') { toast('子智能体需要连接自建后端'); return; }
+      state.settings.agentMode = !state.settings.agentMode;
+      save();
+      renderHeader();
+      toast(state.settings.agentMode ? '子智能体已开启：复杂任务会先拆解再执行' : '子智能体已关闭');
+    });
+    $('#balanceChip').addEventListener('click', refreshBalance);
     $('#setAccess').addEventListener('change', syncAccessFields);
     var tbb = $('#testByokBtn'); if (tbb) tbb.addEventListener('click', testByok);
     $('#testSpeakBtn').addEventListener('click', ttsTest);
@@ -4044,6 +4308,7 @@
     syncSend();
     save(); // 用新结构覆盖本地存储，清掉旧版本可能残留的密钥字段
     bootstrapAuth();
+    refreshBalance();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

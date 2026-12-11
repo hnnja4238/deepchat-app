@@ -295,6 +295,9 @@ const chatJobs = require('./jobs')({
   log: (msg) => console.log(msg),
 });
 
+/* ---------------- 子智能体 ---------------- */
+const agentRuns = require('./agent')({ providers: PROVIDERS });
+
 /* ---------------- 请求体 ---------------- */
 
 function readJsonBody(req, maxBytes) {
@@ -637,6 +640,130 @@ function jobOwnedBy(job, req) {
   if (!auth.AUTH_ENABLED || job.guest || !job.ownerUserId) return true;
   const user = auth.sessionUser(req);
   return Boolean(user && user.id === job.ownerUserId);
+}
+
+/* ---------------- 子智能体接口 ---------------- */
+
+async function handleAgent(req, res, started, release) {
+  if (!originAllowed(req)) return sendError(res, 403, '该来源不在允许列表中', 'origin_forbidden');
+
+  let user = null;
+  let guest = false;
+  if (auth.AUTH_ENABLED) {
+    user = auth.sessionUser(req);
+    if (!user) {
+      if (!GUEST_ENABLED) return sendError(res, 401, '请先登录', 'login_required');
+      guest = true;
+    }
+  }
+  const ip = clientIp(req);
+  if (rateLimited(ip)) return sendError(res, 429, '请求过于频繁，请稍后再试', 'rate_limited');
+  if (guest && rateLimited('agent:guest:' + ip, GUEST_RATE_PER_MIN)) {
+    return sendError(res, 429, '游客请求过于频繁，请稍后再试或登录', 'rate_limited');
+  }
+
+  let body;
+  try {
+    body = await readJsonBody(req, MAX_CHAT_BODY_BYTES);
+  } catch (e) {
+    return sendError(res, e.status || 400, e.message, 'bad_request');
+  }
+  const providerId = String(body.provider || 'deepseek');
+  const provider = PROVIDERS[providerId];
+  if (!provider) return sendError(res, 400, '不支持的服务商', 'bad_provider');
+  if (!provider.apiKey) return sendError(res, 503, `后端未配置 ${provider.label} 的 API Key`, 'missing_server_key');
+  const model = String(body.model || provider.models[0]);
+  if (!provider.models.includes(model)) return sendError(res, 400, '该服务商不支持此模型', 'bad_model');
+
+  let messages;
+  try {
+    messages = normalizeMessages(body.messages);
+  } catch (e) {
+    return sendError(res, e.status || 400, e.message, 'bad_messages');
+  }
+  const userText = (messages.filter((m) => m.role === 'user').slice(-1)[0] || {}).content || '';
+  if (!userText.trim()) return sendError(res, 400, '缺少用户消息', 'bad_messages');
+
+  const quotaError = consumeChatQuota(user, ip);
+  if (quotaError) return sendError(res, 429, quotaMessage(quotaError), quotaError);
+
+  if (release) {
+    res.removeListener('finish', release);
+    res.removeListener('close', release);
+  }
+  const run = agentRuns.create({ providerId, model, userText, ownerUserId: user ? user.id : 0, guest, ip });
+  return agentRuns.attach(run, req, res, 0);
+}
+
+function handleAgentStream(req, res) {
+  if (!originAllowed(req)) return sendError(res, 403, '该来源不在允许列表中', 'origin_forbidden');
+  let qs;
+  try { qs = new URL(req.url, 'http://local').searchParams; } catch (e) { qs = new URLSearchParams(); }
+  const run = agentRuns.get(qs.get('id'));
+  const from = Number(qs.get('from') || 0) || 0;
+  return agentRuns.attach(run, req, res, from);
+}
+
+async function handleAgentStop(req, res) {
+  let body = {};
+  try { body = await readJsonBody(req, 4096); } catch (e) { body = {}; }
+  const ok = agentRuns.stop(body && body.run);
+  return sendJson(res, 200, { ok, ...agentRuns.stats() });
+}
+
+async function fetchJsonShort(url, headers, ms) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(new Error('timeout')), ms || 8000);
+  try {
+    const r = await fetch(url, { headers, signal: ctl.signal });
+    if (!r.ok) return { ok: false, status: r.status };
+    return { ok: true, data: await r.json() };
+  } catch (e) {
+    return { ok: false, error: (e && e.message) || 'unreachable' };
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+// 余额查询：只读，密钥不出服务端
+async function handleBalance(req, res) {
+  const out = {};
+  const ds = PROVIDERS.deepseek;
+  const km = PROVIDERS.kimi;
+
+  if (ds && ds.apiKey) {
+    const r = await fetchJsonShort('https://api.deepseek.com/user/balance', { Authorization: 'Bearer ' + ds.apiKey });
+    if (r.ok && r.data) {
+      const list = Array.isArray(r.data.balance_infos) ? r.data.balance_infos : [];
+      const b = list.find((x) => x.currency === 'CNY') || list[0] || {};
+      out.deepseek = {
+        configured: true,
+        available: r.data.is_available !== false,
+        balance: b.total_balance != null ? Number(b.total_balance) : null,
+        currency: b.currency || 'CNY',
+        granted: b.granted_balance != null ? Number(b.granted_balance) : null,
+        topped: b.topped_up_balance != null ? Number(b.topped_up_balance) : null,
+      };
+    } else {
+      out.deepseek = { configured: true, error: r.error || ('HTTP ' + r.status) };
+    }
+  } else {
+    out.deepseek = { configured: false };
+  }
+
+  if (km && km.apiKey) {
+    const r = await fetchJsonShort('https://api.moonshot.cn/v1/users/me/balance', { Authorization: 'Bearer ' + km.apiKey });
+    if (r.ok && r.data) {
+      const d = r.data.data || r.data;
+      out.kimi = { configured: true, balance: d.available_balance != null ? Number(d.available_balance) : null, currency: 'CNY' };
+    } else {
+      out.kimi = { configured: true, error: r.error || ('HTTP ' + r.status) };
+    }
+  } else {
+    out.kimi = { configured: false };
+  }
+
+  return sendJson(res, 200, { ok: true, providers: out, at: Date.now() });
 }
 
 function handleChatStream(req, res, started) {
@@ -1121,6 +1248,24 @@ const server = http.createServer((req, res) => {
     }
     if (pathname.startsWith('/api/files/') && (req.method === 'GET' || req.method === 'HEAD')) {
       return runAsync(() => handleFile(req, res, pathname, started), res);
+    }
+    if (pathname === '/api/balance' && (req.method === 'GET' || req.method === 'HEAD')) {
+      return runAsync(() => handleBalance(req, res), res);
+    }
+    if (pathname === '/api/agent/stream' && req.method === 'POST') {
+      const release = acquireChatSlot(clientIp(req));
+      if (!release) {
+        return sendError(res, 429, '当前并发对话过多，请稍后再试', 'too_many_concurrent');
+      }
+      res.once('finish', release);
+      res.once('close', release);
+      return runAsync(() => handleAgent(req, res, started, release), res);
+    }
+    if (pathname === '/api/agent/stream' && req.method === 'GET') {
+      return handleAgentStream(req, res);
+    }
+    if (pathname === '/api/agent/stop' && req.method === 'POST') {
+      return runAsync(() => handleAgentStop(req, res), res);
     }
     if (pathname === '/api/chat/stream' && req.method === 'GET') {
       return handleChatStream(req, res, started);
