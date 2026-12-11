@@ -1997,6 +1997,10 @@
 
   function renderBackendState() {
     var el = $('#keyState');
+    if (ui.backendStatus === 'ok' && accessMode() === 'server' && !ui.balTried) {
+      ui.balTried = true;
+      setTimeout(refreshBalance, 300);
+    }
     var pid = state.settings.provider;
     var pLabel = PROVIDERS[pid] ? PROVIDERS[pid].label : pid;
     var status = ui.backendStatus;
