@@ -36,6 +36,7 @@ const firewall = require('./firewall');
 const artifacts = require('./artifacts');
 const media = require('./media');
 const monitor = require('./monitor');
+const { webSearch } = require('./search');
 const { spawn } = require('child_process');
 
 /* ---------------- 配置 ---------------- */
@@ -412,6 +413,9 @@ async function handleChat(req, res, started, release) {
   if (!provider.models.includes(model)) {
     return sendError(res, 400, '该服务商不支持此模型', 'bad_model');
   }
+  const budget = await budgetGuard(providerId);
+  if (budget && budget.msg) return sendError(res, 402, budget.msg, 'insufficient_balance');
+  if (budget && budget.low) res.setHeader('X-Balance-Low', String(budget.balance));
 
   let messages;
   try {
@@ -674,6 +678,9 @@ async function handleAgent(req, res, started, release) {
   if (!provider.apiKey) return sendError(res, 503, `后端未配置 ${provider.label} 的 API Key`, 'missing_server_key');
   const model = String(body.model || provider.models[0]);
   if (!provider.models.includes(model)) return sendError(res, 400, '该服务商不支持此模型', 'bad_model');
+  const budgetA = await budgetGuard(providerId);
+  if (budgetA && budgetA.msg) return sendError(res, 402, budgetA.msg, 'insufficient_balance');
+  if (budgetA && budgetA.low) res.setHeader('X-Balance-Low', String(budgetA.balance));
 
   let messages;
   try {
@@ -726,6 +733,47 @@ async function fetchJsonShort(url, headers, ms) {
 }
 
 // 余额查询：只读，密钥不出服务端
+const budgetCache = new Map();
+async function providerBudget(providerId) {
+  const hit = budgetCache.get(providerId);
+  if (hit && Date.now() - hit.at < 30000) return hit.value;
+  const p = PROVIDERS[providerId];
+  let value = null;
+  try {
+    if (providerId === 'deepseek') {
+      const r = await fetchJsonShort('https://api.deepseek.com/user/balance', { Authorization: 'Bearer ' + p.apiKey });
+      if (r.ok && r.data) {
+        const list = Array.isArray(r.data.balance_infos) ? r.data.balance_infos : [];
+        const b = list.find((x) => x.currency === 'CNY') || list[0] || {};
+        value = { balance: b.total_balance != null ? Number(b.total_balance) : null, available: r.data.is_available !== false };
+      }
+    } else if (providerId === 'kimi') {
+      const r = await fetchJsonShort('https://api.moonshot.cn/v1/users/me/balance', { Authorization: 'Bearer ' + p.apiKey });
+      if (r.ok && r.data) {
+        const d = r.data.data || r.data;
+        value = { balance: d.available_balance != null ? Number(d.available_balance) : null, available: true };
+      }
+    }
+  } catch (e) { value = null; }
+  budgetCache.set(providerId, { at: Date.now(), value });
+  return value;
+}
+
+async function budgetGuard(providerId) {
+  const b = await providerBudget(providerId);
+  if (!b) return null;
+  if (b.available === false || (b.balance != null && b.balance <= 0)) {
+    return { msg: `${PROVIDERS[providerId].label} 余额不足（¥${b.balance == null ? '0' : Number(b.balance).toFixed(2)}），已终止请求`, balance: b.balance };
+  }
+  return { low: b.balance != null && b.balance < 1, balance: b.balance };
+}
+
+async function handleSearch(req, res) {
+  const q = new URL(req.url, 'http://localhost').searchParams.get('q') || '';
+  const out = await webSearch(q);
+  sendJson(res, out.ok ? 200 : 502, out);
+}
+
 async function handleBalance(req, res) {
   const out = {};
   const ds = PROVIDERS.deepseek;
@@ -1251,6 +1299,9 @@ const server = http.createServer((req, res) => {
     }
     if (pathname === '/api/balance' && (req.method === 'GET' || req.method === 'HEAD')) {
       return runAsync(() => handleBalance(req, res), res);
+    }
+    if (pathname === '/api/search' && (req.method === 'GET' || req.method === 'HEAD')) {
+      return runAsync(() => handleSearch(req, res), res);
     }
     if (pathname === '/api/agent/stream' && req.method === 'POST') {
       const release = acquireChatSlot(clientIp(req));

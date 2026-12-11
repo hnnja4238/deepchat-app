@@ -376,6 +376,18 @@
   .file-dl{display:flex;color:var(--muted);flex:0 0 auto}
   .file-dl svg{width:17px;height:17px}
   .file-card:hover .file-dl{color:var(--accent)}
+.file-row{display:flex;gap:6px;align-items:stretch;max-width:470px}
+.file-row .file-card{flex:1;max-width:none}
+.file-preview{flex:0 0 auto;padding:0 10px;border:1px solid var(--line);border-radius:13px;background:var(--panel);color:var(--text-2);font-size:12px;cursor:pointer}
+.file-preview:hover{border-color:rgba(77,107,254,.4);color:var(--accent)}
+.preview-mask{position:fixed;inset:0;z-index:90;background:rgba(12,18,32,.55);display:flex;align-items:center;justify-content:center;padding:20px}
+.preview-mask[hidden]{display:none}
+.preview-box{width:min(1100px,96vw);height:min(760px,90vh);background:var(--panel);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 30px 80px rgba(0,0,0,.35)}
+.preview-head{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:13px;color:var(--text)}
+.preview-head b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.preview-head a,.preview-head button{font-size:12px;color:var(--text-2);border:1px solid var(--line);background:transparent;border-radius:8px;padding:4px 9px;cursor:pointer;text-decoration:none}
+.preview-frame{flex:1;width:100%;border:0;background:#fff}
+.preview-pre{flex:1;margin:0;padding:16px;overflow:auto;font-size:12.5px;line-height:1.6;white-space:pre-wrap;color:var(--text)}
 
   .msg-actions{display:flex;gap:2px;margin-top:6px;opacity:0;transition:opacity .2s}
   .msg.done:hover .msg-actions,.msg.done:focus-within .msg-actions{opacity:1}
@@ -737,6 +749,15 @@
 .usage-pop .u-acts{display:flex;gap:8px;margin-top:10px}
 .usage-pop .u-acts button{flex:1;height:28px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--text-2);font-size:12px;cursor:pointer}
 .usage-pop .u-note{margin-top:8px;font-size:11px;line-height:1.5;color:var(--muted)}
+.check-line{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text-2);font-weight:400}
+.web-btn{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--muted);border:1px solid transparent}
+.web-btn svg{width:18px;height:18px}
+.web-btn.on{color:var(--accent);background:var(--accent-weak);border-color:rgba(77,107,254,.35)}
+.web-btn:hover{color:var(--text)}
+.msg-sources{display:flex;flex-direction:column;gap:5px;margin-top:10px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:rgba(127,127,127,.04);font-size:11.5px;line-height:1.5}
+.msg-sources b{font-size:11px;color:var(--muted);font-weight:600;letter-spacing:.02em}
+.msg-sources a{color:var(--accent);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.msg-sources a:hover{text-decoration:underline}
 .api-saved{display:flex;flex-wrap:wrap;gap:6px}
 .api-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:rgba(127,127,127,.05);font-size:11.5px;color:var(--text-2)}
 .api-chip b{font-weight:600;color:var(--text);max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -974,6 +995,9 @@
         <div class="composer" id="composer">
           <textarea id="input" rows="1" placeholder="给 DeepChat 发送消息…" maxlength="12000" aria-label="消息输入框"></textarea>
           <div class="composer-side">
+            <button class="web-btn" id="webBtn" type="button" title="联网搜索：发送前先搜网页" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 3 2.6 15 0 18M12 3c-2.6 3-2.6 15 0 18"/></svg>
+            </button>
             <button class="mic" id="micBtn" title="语音输入" aria-label="语音输入">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
             </button>
@@ -1133,6 +1157,13 @@
         </div>
         <em id="usageHint" style="display:none">按服务商单价估算花费；填了账户余额就显示「预估剩余」，全部只存本机。</em>
       </div>
+      <label class="field" id="webSearchField">
+        <span>联网搜索</span>
+        <label class="check-line"><input type="checkbox" id="setWebSearch" /> 发送前先搜网页，并在回答后列出来源</label>
+        <label class="check-line"><input type="checkbox" id="setAutoMode" /> 自动识别任务：写代码/多步骤自动开子智能体，时效问题自动联网</label>
+        <input id="setSearchBase" type="text" inputmode="url" spellcheck="false" placeholder="SearXNG 地址（自带 API 模式可选，如 https://searx.example.com）" />
+        <em>自建后端可用 TAVILY_API_KEY 或 SEARCH_SEARX_URL；自带 API 模式请填允许跨域的 SearXNG。</em>
+      </label>
       <label class="field" id="providerField">
         <span>服务商</span>
         <select id="setProvider">
@@ -1190,6 +1221,14 @@
       <button class="btn ghost" id="resetCfg">恢复默认</button>
       <button class="btn primary" id="saveCfg">保存</button>
     </div>
+  </div>
+</div>
+
+<div class="preview-mask" id="previewMask" hidden>
+  <div class="preview-box">
+    <div class="preview-head"><b id="previewName">预览</b><a id="previewOpen" target="_blank" rel="noopener">新窗口打开</a><button type="button" id="previewClose">关闭</button></div>
+    <iframe class="preview-frame" id="previewFrame" sandbox="allow-scripts allow-forms allow-modals allow-popups" referrerpolicy="no-referrer"></iframe>
+    <pre class="preview-pre" id="previewPre" hidden></pre>
   </div>
 </div>
 
@@ -1264,6 +1303,9 @@
       byokName: '',
       apis: [],
       activeApi: '',
+      webSearch: false,
+      searchBase: '',
+      autoMode: true,
       systemPrompt: '你是 DeepChat，一个简洁、可靠、有温度的 AI 助手。回答准确，条理清晰，默认使用简体中文。',
       autoSpeak: false,
       // 云端余额/密钥不可用时，自动改用本机 Ollama（同一台电脑上跑的模型）
@@ -1311,6 +1353,9 @@
       });
     }
     if (typeof raw.activeApi === 'string') base.activeApi = raw.activeApi;
+    if (typeof raw.webSearch === 'boolean') base.webSearch = raw.webSearch;
+    if (typeof raw.searchBase === 'string') base.searchBase = raw.searchBase.trim();
+    if (typeof raw.autoMode === 'boolean') base.autoMode = raw.autoMode;
     return base;
   }
 
@@ -1902,18 +1947,157 @@
     return (n / 1024 / 1024).toFixed(1) + ' MB';
   }
 
+  var CLIENT_FILE_RE = /```(?:file|filename|文件)\s*[:：]\s*([^\n`]+)\r?\n([\s\S]*?)```/gi;
+  var PREVIEW_EXT = { html: 1, htm: 1, svg: 1, md: 1, markdown: 1, txt: 1, json: 1, csv: 1, gltf: 1 };
+  var BINARY_EXT = { glb: 1, png: 1, jpg: 1, jpeg: 1, webp: 1, gif: 1, mp3: 1, wav: 1, mp4: 1, zip: 1, fbx: 1, obj: 1, stl: 1 };
+
+  function clientFilesOf(m) {
+    if (m._cf && m._cfLen === String(m.content || '').length) return m._cf;
+    var out = [];
+    var c = String(m.content || '');
+    CLIENT_FILE_RE.lastIndex = 0;
+    var mm;
+    while ((mm = CLIENT_FILE_RE.exec(c)) !== null) {
+      var name = mm[1].trim().replace(/^["'`]|["'`]$/g, '');
+      if (!name) continue;
+      var body = mm[2] || '';
+      var ext = (name.split('.').pop() || '').toLowerCase();
+      var isB64 = false, data = body;
+      if (BINARY_EXT[ext]) {
+        var t = body.replace(/\s+/g, '');
+        if (t && /^[A-Za-z0-9+/=]+$/.test(t)) { isB64 = true; data = t; }
+      }
+      out.push({ client: true, id: 'cf_' + out.length + '_' + name, name: name, ext: ext,
+        size: isB64 ? Math.floor(data.length * 3 / 4) : new Blob([data]).size,
+        text: isB64 ? '' : data, b64: isB64 ? data : '' });
+      if (out.length >= 6) break;
+    }
+    m._cf = out;
+    m._cfLen = String(m.content || '').length;
+    return out;
+  }
+  function allFilesOf(m) {
+    var list = Array.isArray(m.files) ? m.files.slice() : [];
+    if (accessMode() !== 'server') list = list.concat(clientFilesOf(m));
+    return list;
+  }
   function renderFiles(el, files) {
     if (!el) return;
     files = Array.isArray(files) ? files : [];
     if (!files.length) { el.innerHTML = ''; return; }
     el.innerHTML = files.map(function (f) {
-      return '<button class="file-card" type="button" data-file-id="' + escapeHtml(f.id) + '" aria-label="下载 ' + escapeHtml(f.name) + '">' +
-        '<span class="file-ico">' + escapeHtml(fileExt(f.name)) + '</span>' +
+      var ext = (f.ext || fileExt(f.name) || '').toLowerCase();
+      var pid = f.client ? 'data-client-id="' + escapeHtml(f.id) + '"' : 'data-file-id="' + escapeHtml(f.id) + '"';
+      var prev = PREVIEW_EXT[ext] ? '<button class="file-preview" type="button" data-preview-id="' + escapeHtml(f.id) + '">预览</button>' : '';
+      return '<div class="file-row"><button class="file-card" type="button" ' + pid + ' aria-label="下载 ' + escapeHtml(f.name) + '">' +
+        '<span class="file-ico">' + escapeHtml(ext.slice(0, 4) || 'FILE') + '</span>' +
         '<span class="file-info"><span class="file-name">' + escapeHtml(f.name) + '</span>' +
         '<span class="file-sub">' + escapeHtml(fileSize(f.size)) + ' · 点击下载</span></span>' +
         '<span class="file-dl">' + I.download + '</span>' +
-        '</button>';
+        '</button>' + prev + '</div>';
     }).join('');
+  }
+  function findAnyFile(id) {
+    var s = cur();
+    if (!s) return null;
+    for (var i = 0; i < s.messages.length; i++) {
+      var list = allFilesOf(s.messages[i]);
+      for (var j = 0; j < list.length; j++) if (list[j].id === id) return list[j];
+    }
+    return null;
+  }
+  function clientBlob(f) {
+    if (f.b64) {
+      var bin = atob(f.b64);
+      var arr = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return new Blob([arr]);
+    }
+    return new Blob([f.text || ''], { type: 'text/plain;charset=utf-8' });
+  }
+  function downloadClientFile(f) {
+    var url = URL.createObjectURL(clientBlob(f));
+    var a = document.createElement('a');
+    a.href = url; a.download = f.name || 'download';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+  }
+  async function previewFile(id) {
+    var f = findAnyFile(id);
+    if (!f) { toast('文件不存在，请重新生成'); return; }
+    var ext = (f.ext || fileExt(f.name)).toLowerCase();
+    var mask = $('#previewMask');
+    if (!mask) return;
+    var frame = $('#previewFrame'), pre = $('#previewPre');
+    $('#previewName').textContent = f.name || '预览';
+    frame.hidden = false; pre.hidden = true;
+    frame.removeAttribute('src'); frame.srcdoc = ''; pre.textContent = '';
+    var text = '';
+    try {
+      if (f.client) text = f.text || '';
+      else {
+        var res = await apiFetch('/api/files/' + encodeURIComponent(f.id), { headers: {} });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        text = await res.text();
+      }
+    } catch (e) { toast('读取文件失败：' + ((e && e.message) || '')); return; }
+    if (ext === 'md' || ext === 'markdown') {
+      frame.hidden = true; pre.hidden = false; pre.textContent = text;
+    } else if (ext === 'txt' || ext === 'json' || ext === 'csv' || ext === 'gltf') {
+      frame.hidden = true; pre.hidden = false;
+      pre.textContent = ext === 'json' ? (function () { try { return JSON.stringify(JSON.parse(text), null, 2); } catch (e) { return text; } })() : text;
+    } else if (ext === 'svg') {
+      frame.srcdoc = '<!doctype html><meta charset="utf-8"><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#fff">' + text + '</body>';
+    } else {
+      frame.srcdoc = text;
+    }
+    var blobUrl = URL.createObjectURL(new Blob([text], { type: ext === 'svg' ? 'image/svg+xml' : 'text/html;charset=utf-8' }));
+    $('#previewOpen').href = blobUrl;
+    mask.hidden = false;
+  }
+  function closePreview() {
+    var mask = $('#previewMask'); if (!mask) return;
+    mask.hidden = true;
+    var frame = $('#previewFrame'); if (frame) { frame.srcdoc = ''; frame.removeAttribute('src'); }
+  }
+
+  function renderSources(el, sources) {
+    if (!el) return;
+    sources = Array.isArray(sources) ? sources : [];
+    if (!sources.length) { el.innerHTML = ''; el.style.display = 'none'; return; }
+    el.style.display = '';
+    el.innerHTML = '<b>联网来源</b>' + sources.map(function (x, i) {
+      return '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener noreferrer">[' + (i + 1) + '] ' + escapeHtml(x.title || x.url) + '</a>';
+    }).join('');
+  }
+
+  async function doWebSearch(q) {
+    if (!q) return [];
+    if (accessMode() === 'server') {
+      var res = await apiFetch('/api/search?q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } });
+      var j = await res.json().catch(function () { return {}; });
+      if (!res.ok || !j || !j.ok) throw new Error((j && j.error) || ('HTTP ' + res.status));
+      return (j.results || []).slice(0, 6);
+    }
+    var base = String((state.settings && state.settings.searchBase) || '').trim().replace(/\/+$/, '');
+    if (!base) throw new Error('先填 SearXNG 地址');
+    var url = (/\/search$/i.test(base) ? base : base + '/search') + '?q=' + encodeURIComponent(q) + '&format=json';
+    var r = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    var d = await r.json();
+    return (d.results || []).slice(0, 6).map(function (x) {
+      return { title: x.title || x.url, url: x.url, snippet: String(x.content || '').slice(0, 300) };
+    });
+  }
+
+  function withSearchContext(req, sources) {
+    var lines = sources.map(function (x, i) {
+      return '[' + (i + 1) + '] ' + (x.title || '') + '\n' + x.url + (x.snippet ? '\n' + x.snippet : '');
+    }).join('\n\n');
+    var content = '【联网搜索结果】下面是刚刚检索到的网页，请优先使用这些信息回答；引用时在句末标注 [1][2] 这样的来源编号，不要编造来源或链接。\n\n' + lines;
+    var out = req.slice();
+    out.splice(Math.max(0, out.length - 1), 0, { role: 'system', content: content });
+    return out;
   }
 
   function findArtifact(id) {
@@ -1970,6 +2154,7 @@
       '<div class="agent-panel"></div>' +
       '<div class="md"></div>' +
       '<div class="files"></div>' +
+      '<div class="msg-sources"></div>' +
       '<div class="msg-stat"></div>' +
       (m.error ? '<div class="bubble-err">' + I.alert + '<span>' + escapeHtml(m.error) + '</span></div>' : '') +
       '<div class="msg-actions">' +
@@ -1981,7 +2166,8 @@
     el.querySelector('.md').innerHTML = m.content ? mdToHtml(m.content) : '';
     renderAgentPanel(el.querySelector('.agent-panel'), m);
     renderMsgStat(el.querySelector('.msg-stat'), m);
-    renderFiles(el.querySelector('.files'), m.files);
+    renderFiles(el.querySelector('.files'), allFilesOf(m));
+    renderSources(el.querySelector('.msg-sources'), m.sources);
     var inner = el.querySelector('.think-inner');
     if (inner && m.reasoning) inner.textContent = m.reasoning;
     return el;
@@ -2134,6 +2320,12 @@
       ab.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
     var bc = $('#balanceChip'); if (bc) bc.style.display = (mode === 'server' || mode === 'byok') ? '' : 'none';
+    var wb = $('#webBtn');
+    if (wb) {
+      var won = state.settings.webSearch === true;
+      wb.classList.toggle('on', won);
+      wb.setAttribute('aria-pressed', won ? 'true' : 'false');
+    }
     $$('#modelMenu .menu-item').forEach(function (b) {
       b.classList.toggle('active', b.dataset.provider === pid && b.dataset.model === mid);
     });
@@ -2887,6 +3079,41 @@
     }
   }
 
+  function autoFlags(text) {
+    var t = String(text || '');
+    var code = /(代码|函数|脚本|程序|项目|开发|实现|重构|调试|报错|bug|接口|api|部署|网页|页面|html|css|javascript|typescript|python|java|sql|three\.?js|游戏|小程序|爬虫|模型|算法|排序|快排|组件|样式|数据库|前端|后端|按钮|输入框|登录页)/i.test(t);
+    var multi = t.length > 120 || /(帮我|给我|做一|写一|搭建|设计|生成|完整|从零|步骤|方案|系统|网站|应用)/.test(t);
+    var fresh = /(搜索|搜一下|查一下|查询|最新|今天|现在|新闻|天气|股价|汇率|价格|政策|发布|版本|谁是|多少|哪家|推荐.*附近|联网)/i.test(t);
+    var agent = code || multi || t.length > 300;
+    var search = fresh && !/^(你好|hi|hello)/i.test(t.trim());
+    return { agent: agent, search: search };
+  }
+
+  async function checkBudgetBeforeSend() {
+    if (accessMode() === 'byok') {
+      var start = Number(state.settings.balanceStart) || 0;
+      if (start > 0) {
+        var left = start - loadUsage().cost;
+        if (left <= 0) return { ok: false, message: '预估余额已耗尽（¥' + Math.max(0, left).toFixed(2) + '），已终止发送' };
+        if (left < 1) return { ok: true, low: true, message: '余额偏低：预估剩余 ¥' + left.toFixed(2) };
+      }
+      return { ok: true };
+    }
+    if (accessMode() !== 'server') return { ok: true };
+    try {
+      var res = await apiFetch('/api/balance', { headers: { Accept: 'application/json' } });
+      if (!res.ok) return { ok: true };
+      var j = await res.json();
+      var p = j && j.providers && j.providers[state.settings.provider];
+      if (!p || !p.configured || p.balance == null) return { ok: true };
+      if (p.available === false || Number(p.balance) <= 0) {
+        return { ok: false, message: (PROVIDERS[state.settings.provider] ? PROVIDERS[state.settings.provider].label : '') + ' 余额不足（¥' + Number(p.balance).toFixed(2) + '），已终止' };
+      }
+      if (Number(p.balance) < 1) return { ok: true, low: true, message: '余额偏低：还剩 ¥' + Number(p.balance).toFixed(2) };
+    } catch (e) { /* 余额查不到不阻断 */ }
+    return { ok: true };
+  }
+
   async function runCompletion() {
     var s = cur();
     if (!s || ui.generating) return;
@@ -2905,8 +3132,32 @@
       return;
     }
 
+    var lastUserText = '';
+    for (var lu = s.messages.length - 1; lu >= 0; lu--) {
+      if (s.messages[lu] && s.messages[lu].role === 'user') { lastUserText = String(s.messages[lu].content || ''); break; }
+    }
+    var bud = await checkBudgetBeforeSend();
+    if (!bud.ok) { toast(bud.message); return; }
+    if (bud.low) toast(bud.message);
+    var auto = state.settings.autoMode !== false ? autoFlags(lastUserText) : { agent: false, search: false };
+    var useAgent = state.settings.agentMode || auto.agent;
+    var useSearch = state.settings.webSearch || auto.search;
+    if (accessMode() === 'local') { useAgent = false; useSearch = false; }
+    if (auto.agent && !state.settings.agentMode) toast('已自动开启子智能体');
+    if (auto.search && !state.settings.webSearch) toast('已自动开启联网搜索');
+
     var req = buildRequest(s);
-    var msg = { role: 'assistant', content: '', reasoning: '', files: [], ts: Date.now(), pending: true, done: false, thinkMs: null };
+    var searchSources = [];
+    if (useSearch) {
+      var q = lastUserText;
+      if (q) {
+        toast('正在联网搜索…');
+        try { searchSources = await doWebSearch(q); }
+        catch (e1) { toast('联网搜索失败：' + ((e1 && e1.message) || '未知错误')); }
+        if (searchSources.length) req = withSearchContext(req, searchSources);
+      }
+    }
+    var msg = { role: 'assistant', content: '', reasoning: '', files: [], sources: searchSources, ts: Date.now(), pending: true, done: false, thinkMs: null };
     s.messages.push(msg);
 
     // 只渲染新增的这条，避免整表重绘
@@ -2921,6 +3172,7 @@
       stat: node.querySelector('.msg-stat'),
       md: node.querySelector('.md'),
       files: node.querySelector('.files'),
+      sources: node.querySelector('.msg-sources'),
       think: node.querySelector('.think'),
       label: node.querySelector('.think-label'),
       inner: node.querySelector('.think-inner')
@@ -2955,7 +3207,8 @@
         }
       }
       refs.md.innerHTML = mdToHtml(msg.content) + (msg.done ? '' : '<span class="caret"></span>');
-      renderFiles(refs.files, msg.files);
+      renderFiles(refs.files, allFilesOf(msg));
+      renderSources(refs.sources, msg.sources);
       if (atBottom) scrollBottom(false);
       // 生成过程中每隔 1.5 秒落一次本地草稿：刷新/关页也能保住已写内容
       if (accessMode() !== 'server' && !msg.done && Date.now() - lastPartialSave > 1500) {
@@ -3009,7 +3262,7 @@
       inputEl.focus();
     }
 
-    if (accessMode() === 'server' && state.settings.agentMode) {
+    if (accessMode() === 'server' && useAgent) {
       try {
         await runAgentCompletion(s, msg, req, ctl, paint, t0);
       } catch (err) {
@@ -3022,7 +3275,7 @@
       return;
     }
 
-    if (accessMode() === 'byok' && state.settings.agentMode) {
+    if (accessMode() === 'byok' && useAgent) {
       try {
         await runClientAgent(s, msg, req, ctl, paint, t0);
       } catch (err) {
@@ -3637,6 +3890,9 @@
     $('#setPriceIn').value = st.priceIn != null ? st.priceIn : 2;
     $('#setPriceOut').value = st.priceOut != null ? st.priceOut : 8;
     $('#setBalanceStart').value = st.balanceStart != null ? st.balanceStart : 0;
+    $('#setWebSearch').checked = st.webSearch === true;
+    $('#setAutoMode').checked = st.autoMode !== false;
+    $('#setSearchBase').value = st.searchBase || '';
     $('#byokOut').textContent = '';
     $('#byokOut').className = 'test-out';
     syncAccessFields();
@@ -3728,6 +3984,9 @@
     state.settings.priceIn = Math.max(0, Number($('#setPriceIn').value) || 0);
     state.settings.priceOut = Math.max(0, Number($('#setPriceOut').value) || 0);
     state.settings.balanceStart = Math.max(0, Number($('#setBalanceStart').value) || 0);
+    state.settings.webSearch = $('#setWebSearch').checked === true;
+    state.settings.autoMode = $('#setAutoMode').checked === true;
+    state.settings.searchBase = ($('#setSearchBase').value || '').trim();
     closeSettings();
     renderHeader();
     renderAccount();
@@ -3812,7 +4071,15 @@
       chip.textContent = '¥' + Number(p.balance).toFixed(2);
       chip.classList.toggle('low', Number(p.balance) <= 1);
       chip.title = label + ' 余额 ¥' + Number(p.balance).toFixed(2) + '（点击刷新）';
-    } catch (e) { chip.hidden = true; }
+      chip.dataset.retried = '';
+    } catch (e) {
+      if (!chip.dataset.retried) {
+        chip.dataset.retried = '1';
+        setTimeout(refreshBalance, 4000);
+      } else {
+        chip.hidden = true;
+      }
+    }
   }
 
   async function checkBackend() {
@@ -4293,10 +4560,21 @@
 
     // 消息区事件委托
     messagesEl.addEventListener('click', function (e) {
+      var prevBtn = e.target.closest('[data-preview-id]');
+      if (prevBtn) {
+        e.preventDefault();
+        previewFile(prevBtn.getAttribute('data-preview-id'));
+        return;
+      }
       var fileBtn = e.target.closest('.file-card');
       if (fileBtn) {
         e.preventDefault();
-        downloadArtifactById(fileBtn.dataset.fileId);
+        if (fileBtn.dataset.clientId) {
+          var cf = findAnyFile(fileBtn.dataset.clientId);
+          if (cf) downloadClientFile(cf); else toast('文件不存在');
+        } else {
+          downloadArtifactById(fileBtn.dataset.fileId);
+        }
         return;
       }
       var copyBtn = e.target.closest('.code-copy');
@@ -4439,6 +4717,14 @@
     });
     $('#setAccess').addEventListener('change', syncAccessFields);
     var tbb = $('#testByokBtn'); if (tbb) tbb.addEventListener('click', testByok);
+    var wbtn = $('#webBtn');
+    if (wbtn) wbtn.addEventListener('click', function () {
+      if (accessMode() === 'local') { toast('本地演示模式不联网'); return; }
+      state.settings.webSearch = !state.settings.webSearch;
+      save();
+      renderHeader();
+      toast(state.settings.webSearch ? '联网搜索已开启：每次提问先搜网页' : '联网搜索已关闭');
+    });
     var sp = $('#setPreset'); if (sp) sp.addEventListener('change', function () { applyApiPreset(this.value); });
     var sab = $('#saveApiBtn'); if (sab) sab.addEventListener('click', saveCurrentApi);
     var saved = $('#apiSaved');
@@ -4467,6 +4753,15 @@
       $('#setBalanceStart').value = od.balanceStart;
       toast('已恢复默认');
     });
+    var pv = $('#previewMask');
+    if (pv) {
+      pv.addEventListener('click', function (e) {
+        if (e.target === pv || e.target.closest('#previewClose')) closePreview();
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !pv.hidden) closePreview();
+      });
+    }
     $('#clearAll').addEventListener('click', function () {
       if (!window.confirm('确定清空全部对话记录？该操作不可恢复。')) return;
       state.sessions = [];
@@ -4915,6 +5210,11 @@
     save(); // 用新结构覆盖本地存储，清掉旧版本可能残留的密钥字段
     bootstrapAuth();
     refreshBalance();
+    if (STANDALONE === false) {
+      setTimeout(function () {
+        if (ui.backendStatus === 'error' && accessMode() === 'server') checkBackend();
+      }, 5000);
+    }
     if (STANDALONE && !byokKey()) {
       setTimeout(function () {
         openSettings();
