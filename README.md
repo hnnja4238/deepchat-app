@@ -132,6 +132,11 @@ docs/              部署、验证码/短信、安全说明
 
 密钥边界、账号与验证码设计、加密方式、生产上线清单见 [SECURITY.md](SECURITY.md)。发现漏洞请按里面的方式私下报告。
 
+## 第三方组件
+
+- `public/transformers.min.js`：Transformers.js 打包文件（Apache-2.0），只给离线页在浏览器本地推理用
+- 后端依赖见 `package.json`（nodemailer、docx、xlsx、pptxgenjs、pdfkit、jszip 等，均为 MIT/Apache-2.0）
+
 ## License
 
 MIT
