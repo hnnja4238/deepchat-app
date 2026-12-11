@@ -729,6 +729,14 @@
 .balance-chip{height:28px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:rgba(127,127,127,.05);color:var(--text-2);font-size:12px;font-variant-numeric:tabular-nums;cursor:pointer}
 .balance-chip:hover{color:var(--text)}
 .balance-chip.low{color:#e5484d;border-color:rgba(229,72,77,.35)}
+.usage-pop{position:fixed;top:58px;right:16px;z-index:60;width:262px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--panel,#fff);box-shadow:0 18px 48px rgba(15,23,42,.18);font-size:12.5px;color:var(--text-2)}
+.usage-pop h4{margin:0 0 8px;font-size:13px;color:var(--text)}
+.usage-pop .u-row{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px dashed var(--line)}
+.usage-pop .u-row:last-of-type{border-bottom:0}
+.usage-pop .u-row b{color:var(--text);font-variant-numeric:tabular-nums}
+.usage-pop .u-acts{display:flex;gap:8px;margin-top:10px}
+.usage-pop .u-acts button{flex:1;height:28px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--text-2);font-size:12px;cursor:pointer}
+.usage-pop .u-note{margin-top:8px;font-size:11px;line-height:1.5;color:var(--muted)}
 .agent-panel{margin:0 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:rgba(77,107,254,.04)}
 .agent-head{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-2);margin-bottom:7px}
 .agent-spark{color:var(--accent);font-style:normal}
@@ -905,6 +913,7 @@
           <span>子智能体</span>
         </button>
         <button class="balance-chip" id="balanceChip" title="API 余额（点击刷新）" hidden>¥--</button>
+        <div class="usage-pop" id="usagePop" hidden></div>
         <button class="icon-btn" id="mediaBtn" title="图片 / 视频生成" aria-label="图片 / 视频生成">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.2" cy="9.2" r="1.5"/><path d="M4.5 17l4.6-4.6a1.7 1.7 0 0 1 2.4 0l2.1 2.1 1.6-1.6a1.7 1.7 0 0 1 2.4 0l2.9 2.9"/><path d="M17.5 3.2l.55 1.55L19.6 5.3l-1.55.55-.55 1.55-.55-1.55L15.4 5.3l1.55-.55z"/></svg>
         </button>
@@ -1099,6 +1108,12 @@
           </div>
         </div>
         <em id="accessHint"></em>
+        <div class="field-row" id="usageCfg" style="display:none;gap:6px">
+          <input id="setPriceIn" type="number" min="0" step="0.1" inputmode="decimal" placeholder="输入 2 元/百万" />
+          <input id="setPriceOut" type="number" min="0" step="0.1" inputmode="decimal" placeholder="输出 8 元/百万" />
+          <input id="setBalanceStart" type="number" min="0" step="0.01" inputmode="decimal" placeholder="账户余额（可选）" />
+        </div>
+        <em id="usageHint" style="display:none">按服务商单价估算花费；填了账户余额就显示「预估剩余」，全部只存本机。</em>
       </div>
       <label class="field" id="providerField">
         <span>服务商</span>
@@ -1171,6 +1186,9 @@
 (function () {
   'use strict';
 
+  // 单文件免登录版：由 scripts/build-standalone.js 注入 window.DEEPCHAT_STANDALONE
+  var STANDALONE = !!window.DEEPCHAT_STANDALONE;
+
   /* ---------- 0. 默认配置 ---------- */
   // 后端地址由系统固定配置，不放进设置页，也不允许用户修改。
   var PUBLIC_BACKEND = 'https://deepchat-api.fadehost.app';
@@ -1204,7 +1222,7 @@
       provider: 'deepseek',
       models: { deepseek: 'deepseek-v4-pro', kimi: 'kimi-k3.1-pro' },
       // 接入方式：server=自建后端（密钥只在服务端）；byok=自带 API Key（浏览器直连）；local=本地演示（不发任何请求）
-      access: 'server',
+      access: STANDALONE ? 'byok' : 'server',
       // 子智能体：先规划，再派子任务执行，最后汇总（只在自建后端模式可用）
       agentMode: false,
       byokBase: 'https://api.deepseek.com/v1',
@@ -1215,7 +1233,11 @@
       // 云端余额/密钥不可用时，自动改用本机 Ollama（同一台电脑上跑的模型）
       ollamaFallback: true,
       ollamaBase: 'http://127.0.0.1:11434',
-      ollamaModel: 'deepseek-r1:7b'
+      ollamaModel: 'deepseek-r1:7b',
+      // 费用估算：元 / 百万 token；balanceStart 可选，填了就显示「预估剩余」
+      priceIn: 2,
+      priceOut: 8,
+      balanceStart: 0
     };
   }
 
@@ -1237,6 +1259,9 @@
     if (typeof raw.ollamaBase === 'string' && raw.ollamaBase.trim()) base.ollamaBase = raw.ollamaBase.trim();
     if (typeof raw.ollamaModel === 'string' && raw.ollamaModel.trim()) base.ollamaModel = raw.ollamaModel.trim();
     if (raw.access === 'server' || raw.access === 'byok' || raw.access === 'local') base.access = raw.access;
+    if (typeof raw.priceIn === 'number' && raw.priceIn >= 0) base.priceIn = raw.priceIn;
+    if (typeof raw.priceOut === 'number' && raw.priceOut >= 0) base.priceOut = raw.priceOut;
+    if (typeof raw.balanceStart === 'number' && raw.balanceStart >= 0) base.balanceStart = raw.balanceStart;
     if (typeof raw.agentMode === 'boolean') base.agentMode = raw.agentMode;
     if (typeof raw.byokBase === 'string') base.byokBase = raw.byokBase.trim();
     if (typeof raw.byokKey === 'string') base.byokKey = raw.byokKey.trim();
@@ -1458,7 +1483,7 @@
     });
     try { localStorage.setItem(THEME_KEY, state.theme); } catch (e) {}
     persistAuth();
-    scheduleServerSave();
+    if (!STANDALONE) scheduleServerSave();
   }
 
   var serverSaveTimer = null;
@@ -1913,6 +1938,74 @@
     return v.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   }
 
+  /* ---------- 用量与预估费用（全部只存本机） ---------- */
+  var USAGE_KEY = 'deepchat.usage.v1';
+  function loadUsage() {
+    var u = readJSON(USAGE_KEY) || {};
+    return {
+      requests: Number(u.requests) || 0,
+      prompt: Number(u.prompt) || 0,
+      completion: Number(u.completion) || 0,
+      total: Number(u.total) || 0,
+      cost: Number(u.cost) || 0,
+      since: Number(u.since) || Date.now()
+    };
+  }
+  function saveUsage(u) { writeJSON(USAGE_KEY, u); }
+  function usageModel() {
+    return accessMode() === 'byok' ? byokModel() : currentModel(state.settings.provider);
+  }
+  function unitPrices() {
+    var st = state.settings || {};
+    return { in: Number(st.priceIn) || 0, out: Number(st.priceOut) || 0 };
+  }
+  function costOf(usage) {
+    if (!usage) return 0;
+    var p = unitPrices();
+    var pin = Number(usage.prompt_tokens || usage.prompt) || 0;
+    var pout = Number(usage.completion_tokens || usage.completion) || 0;
+    return (pin * p.in + pout * p.out) / 1e6;
+  }
+  function fmtCost(v) {
+    v = Number(v) || 0;
+    if (!v) return '0.00';
+    if (v < 0.0001) return v.toExponential(1).replace('e', 'e');
+    if (v < 0.01) return v.toFixed(4);
+    return v.toFixed(2);
+  }
+  function recordUsage(m) {
+    if (!m || !m.usage || m._counted) return;
+    m._counted = true;
+    var u = loadUsage();
+    u.requests += 1;
+    u.prompt += Number(m.usage.prompt_tokens || 0);
+    u.completion += Number(m.usage.completion_tokens || 0);
+    u.total += Number(m.usage.total_tokens || 0);
+    u.cost += costOf(m.usage);
+    saveUsage(u);
+  }
+  function renderUsagePop() {
+    var pop = $('#usagePop');
+    if (!pop) return;
+    var u = loadUsage();
+    var st = state.settings || {};
+    var start = Number(st.balanceStart) || 0;
+    var rows = [
+      ['请求次数', fmtNum(u.requests) + ' 次'],
+      ['输入 tokens', fmtNum(u.prompt)],
+      ['输出 tokens', fmtNum(u.completion)],
+      ['合计 tokens', fmtNum(u.total)],
+      ['预估花费', '≈ ¥' + fmtCost(u.cost)],
+      ['单价（元/百万）', (Number(st.priceIn) || 0) + ' / ' + (Number(st.priceOut) || 0)]
+    ];
+    if (start > 0) rows.push(['起始余额', '¥' + start.toFixed(2) + ' → 剩 ¥' + Math.max(0, start - u.cost).toFixed(2)]);
+    pop.innerHTML = '<h4>本机用量与费用</h4>' +
+      rows.map(function (r) { return '<div class="u-row"><span>' + r[0] + '</span><b>' + r[1] + '</b></div>'; }).join('') +
+      '<div class="u-acts"><button type="button" data-u="reset">清零</button><button type="button" data-u="close">关闭</button></div>' +
+      '<div class="u-note">统计只存在这台设备的浏览器里。精确账单以服务商控制台为准；余额不足时接口会返回 402。</div>';
+    pop.hidden = false;
+  }
+
   function renderAgentPanel(el, m) {
     if (!el) return;
     var a = m.agent;
@@ -1921,7 +2014,7 @@
     var doneCount = steps.filter(function (x) { return x.status === 'done'; }).length;
     var head = '子智能体 · ' + doneCount + '/' + steps.length + ' 完成';
     if (a.phase === 'plan' && !steps.length) head = '正在拆解任务…';
-    if (a.phase === 'merge') head += ' · 主智能体汇总中';
+    if (a.phase === 'merge' && !m.done) head += ' · 主智能体汇总中';
     var html = '<div class="agent-head"><i class="agent-spark">✦</i>' + escapeHtml(head) + '</div>';
     steps.forEach(function (st) {
       var cls = st.status === 'done' ? 'ok' : (st.status === 'error' ? 'bad' : (st.status === 'running' ? 'run' : ''));
@@ -1942,6 +2035,7 @@
     if (m.usage && (m.usage.total_tokens || m.usage.total)) {
       bits.push(fmtNum(m.usage.total_tokens || m.usage.total) + ' tokens');
     }
+    if (m.usage && (m.usage.total_tokens || m.usage.total) && costOf(m.usage) > 0) bits.push('≈¥' + fmtCost(costOf(m.usage)));
     if (m.elapsed != null && m.done) bits.push((m.elapsed / 1000).toFixed(1) + 's');
     if (!m.done && m.pending) bits.push('生成中…');
     el.textContent = bits.join(' · ');
@@ -1980,12 +2074,12 @@
     var mb = $('#mediaBtn'); if (mb) mb.style.display = mode === 'server' ? '' : 'none';
     var ab = $('#agentBtn');
     if (ab) {
-      ab.style.display = mode === 'server' ? '' : 'none';
+      ab.style.display = (mode === 'server' || mode === 'byok') ? '' : 'none';
       var on = Boolean(state.settings.agentMode);
       ab.classList.toggle('on', on);
       ab.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
-    var bc = $('#balanceChip'); if (bc) bc.style.display = mode === 'server' ? '' : 'none';
+    var bc = $('#balanceChip'); if (bc) bc.style.display = (mode === 'server' || mode === 'byok') ? '' : 'none';
     $$('#modelMenu .menu-item').forEach(function (b) {
       b.classList.toggle('active', b.dataset.provider === pid && b.dataset.model === mid);
     });
@@ -2112,17 +2206,27 @@
   function byokEndpoint() { return byokEndpointFrom(byokBase()); }
 
   // 通用 OpenAI 兼容流式请求：自带 API Key 与本地 Ollama 共用
+  function normUsage(u) {
+    if (!u) return null;
+    var pin = Number(u.prompt_tokens != null ? u.prompt_tokens : u.input_tokens) || 0;
+    var pout = Number(u.completion_tokens != null ? u.completion_tokens : u.output_tokens) || 0;
+    var tot = Number(u.total_tokens) || (pin + pout);
+    if (!pin && !pout && !tot) return null;
+    return { prompt_tokens: pin, completion_tokens: pout, total_tokens: tot };
+  }
+
   async function streamDirect(msg, req, ctl, paint, cfg) {
     var headers = { 'Content-Type': 'application/json' };
     if (cfg.key) headers.Authorization = 'Bearer ' + cfg.key;
+    function bodyOf(useUsage) {
+      var b = { model: cfg.model, messages: req, stream: true };
+      if (useUsage) b.stream_options = { include_usage: true };
+      return JSON.stringify(b);
+    }
+    var useUsage = cfg.withUsage !== false;
     var res;
     try {
-      res = await fetch(cfg.url, {
-        method: 'POST',
-        headers: headers,
-        body: JSON.stringify({ model: cfg.model, messages: req, stream: true }),
-        signal: ctl.signal
-      });
+      res = await fetch(cfg.url, { method: 'POST', headers: headers, body: bodyOf(useUsage), signal: ctl.signal });
     } catch (e) {
       if (e && e.name === 'AbortError') throw e;
       throw new Error('连不上 ' + cfg.url + '（' + ((e && e.message) || '网络错误') + '）');
@@ -2130,12 +2234,25 @@
     if (!res.ok) {
       var body = '';
       try { body = await res.text(); } catch (e2) {}
-      throw new Error('HTTP ' + res.status + (body ? ' · ' + body.slice(0, 300) : ''));
+      // 部分兼容接口不认识 stream_options，去掉后重试一次
+      if (useUsage && (res.status === 400 || res.status === 422) && /stream_options|unknown|unsupported|额外|参数/i.test(body)) {
+        useUsage = false;
+        try {
+          res = await fetch(cfg.url, { method: 'POST', headers: headers, body: bodyOf(false), signal: ctl.signal });
+        } catch (e3) {
+          if (e3 && e3.name === 'AbortError') throw e3;
+          throw new Error('连不上 ' + cfg.url + '（' + ((e3 && e3.message) || '网络错误') + '）');
+        }
+        if (!res.ok) { try { body = await res.text(); } catch (e4) {} }
+      }
+      if (!res.ok) throw new Error('HTTP ' + res.status + (body ? ' · ' + body.slice(0, 300) : ''));
     }
     var ctype = String(res.headers.get('content-type') || '');
     if (/application\/json/.test(ctype)) {
       var j = await res.json();
       if (j && j.error) throw new Error(j.error.message || '接口返回错误');
+      var u0 = normUsage(j && j.usage);
+      if (u0) msg.usage = u0;
       var ch = (j && j.choices && j.choices[0]) || {};
       var m0 = ch.message || {};
       if (m0.reasoning_content) msg.reasoning = m0.reasoning_content;
@@ -2163,6 +2280,8 @@
         var jj;
         try { jj = JSON.parse(p); } catch (e3) { continue; }
         if (jj && jj.error) throw new Error(jj.error.message || '接口返回错误');
+        var uu = normUsage(jj && jj.usage);
+        if (uu) msg.usage = uu;
         var d = jj && jj.choices && jj.choices[0] && jj.choices[0].delta;
         if (!d) continue;
         if (d.reasoning_content) msg.reasoning += d.reasoning_content;
@@ -2170,6 +2289,145 @@
         if (d.reasoning_content || d.content) paint();
       }
     }
+  }
+
+  // BYOK：网络中断时保留已写内容，自动带着上下文续写
+  async function streamByokResilient(msg, req, ctl, paint, cfg) {
+    var attempts = 0;
+    var maxAttempts = 6;
+    while (true) {
+      try {
+        await streamDirect(msg, req, ctl, paint, cfg);
+        return;
+      } catch (e) {
+        if (e && e.name === 'AbortError') throw e;
+        var text = String((e && e.message) || '');
+        var retriable = /Failed to fetch|NetworkError|Load failed|network|terminated|other side closed|HTTP 5\d\d|HTTP 429|timeout|超时|中断/i.test(text);
+        if (!retriable || attempts >= maxAttempts) throw e;
+        attempts += 1;
+        var wait = Math.min(1000 * attempts, 6000);
+        toast('连接中断，' + Math.round(wait / 1000) + ' 秒后自动续写（第 ' + attempts + ' 次）');
+        await new Promise(function (r) { setTimeout(r, wait); });
+        if (msg.content && msg.content.trim()) {
+          req = req.concat([
+            { role: 'assistant', content: msg.content },
+            { role: 'user', content: '【系统】上一条回答因网络中断被截断。请从中断处直接继续写，严格衔接最后一个字符，不要重复已经写过的内容，不要重新开头，不要解释这条指令。' }
+          ]);
+        }
+      }
+    }
+  }
+
+  // 一次性（非流式）调用，用于子智能体的规划与分步执行
+  async function chatOnce(messages, cfg, ctl, opts) {
+    opts = opts || {};
+    var headers = { 'Content-Type': 'application/json' };
+    if (cfg.key) headers.Authorization = 'Bearer ' + cfg.key;
+    var res;
+    try {
+      res = await fetch(cfg.url, {
+        method: 'POST',
+        headers: headers,
+        signal: ctl.signal,
+        body: JSON.stringify({ model: cfg.model, messages: messages, stream: false, temperature: opts.temperature != null ? opts.temperature : 0.3 })
+      });
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw e;
+      throw new Error('连不上 ' + cfg.url + '（' + ((e && e.message) || '网络错误') + '）');
+    }
+    var raw = '';
+    try { raw = await res.text(); } catch (e2) {}
+    if (!res.ok) throw new Error('HTTP ' + res.status + (raw ? ' · ' + raw.slice(0, 300) : ''));
+    var j;
+    try { j = JSON.parse(raw); } catch (e3) { throw new Error('接口没有返回 JSON：' + raw.slice(0, 160)); }
+    if (j && j.error) throw new Error(j.error.message || '接口返回错误');
+    var ch = (j && j.choices && j.choices[0]) || {};
+    var content = (ch.message && ch.message.content) || '';
+    return { text: String(content || ''), usage: normUsage(j && j.usage) };
+  }
+
+  function parsePlan(text) {
+    var t = String(text || '').trim();
+    var a = t.indexOf('{'), b = t.lastIndexOf('}');
+    if (a >= 0 && b > a) {
+      try {
+        var j = JSON.parse(t.slice(a, b + 1));
+        var arr = Array.isArray(j) ? j : (j.steps || j.plan || []);
+        var out = arr.map(function (x, i) {
+          return { i: i, title: String((x && (x.title || x.name || x.task)) || ('子任务 ' + (i + 1))).slice(0, 40), role: String((x && x.role) || '').slice(0, 18) };
+        }).filter(function (x) { return x.title; });
+        if (out.length) return out.slice(0, 4);
+      } catch (e) {}
+    }
+    return [{ i: 0, title: '分析并完成任务', role: '执行' }];
+  }
+
+  // 免后端子智能体：规划 → 分步执行 → 主智能体流式汇总
+  async function runClientAgent(s, msg, req, ctl, paint, t0) {
+    var cfg = { url: byokEndpoint(), model: byokModel(), key: byokKey(), withUsage: true };
+    var model = byokModel();
+    msg.agent = { steps: [], phase: 'plan', ms: 0 };
+    paint();
+
+    var taskText = '';
+    for (var i = req.length - 1; i >= 0; i--) {
+      if (req[i] && req[i].role === 'user') { taskText = String(req[i].content || ''); break; }
+    }
+
+    var total = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
+    function addU(u) {
+      if (!u) return 0;
+      total.prompt_tokens += u.prompt_tokens;
+      total.completion_tokens += u.completion_tokens;
+      total.total_tokens += u.total_tokens;
+      return u.total_tokens;
+    }
+
+    var planPrompt = '你是任务规划器。把用户任务拆成 2–4 个可以依次执行的步骤，只输出 JSON，不要 Markdown 代码块，不要解释。\n' +
+      '格式：{"steps":[{"title":"不超过20字的步骤名","role":"这一步由谁做，如 分析/实现/自查"}]}\n' +
+      '用户任务：' + taskText.slice(0, 4000);
+    var planRes = await chatOnce([{ role: 'user', content: planPrompt }], cfg, ctl, { temperature: 0.2 });
+    var planTokens = addU(planRes.usage);
+    var steps = parsePlan(planRes.text);
+    msg.agent.steps = steps.map(function (x) { return { i: x.i, title: x.title, role: x.role, status: 'pending', ms: 0, tokens: 0 }; });
+    msg.agent.phase = 'exec';
+    paint();
+
+    var results = [];
+    for (var k = 0; k < steps.length; k++) {
+      if (ctl.signal.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+      var st = msg.agent.steps[k];
+      st.status = 'running';
+      paint();
+      var t1 = performance.now();
+      var context = results.map(function (r, ri) { return '【第 ' + (ri + 1) + ' 步：' + steps[ri].title + '】\n' + r; }).join('\n\n');
+      var stepPrompt = '用户任务：' + taskText + '\n\n' +
+        (context ? '已完成的前置结果：\n' + context.slice(0, 6000) + '\n\n' : '') +
+        '现在只执行这一步：' + st.title + '。直接给出这一步的结果，不要写最终总结，不要提“步骤”。';
+      var stepRes = await chatOnce(req.concat([{ role: 'user', content: stepPrompt }]), cfg, ctl, { temperature: 0.3 });
+      st.ms = performance.now() - t1;
+      st.tokens = addU(stepRes.usage);
+      st.status = 'done';
+      results.push(stepRes.text);
+      msg.usage = { prompt_tokens: total.prompt_tokens, completion_tokens: total.completion_tokens, total_tokens: total.total_tokens };
+      paint();
+    }
+
+    msg.agent.phase = 'merge';
+    paint();
+    var mergePrompt = '请基于以下子任务结果，给出完整、可直接使用的最终回答。要求：结构清晰、代码完整可运行；不要提及子智能体、步骤或规划；不要重复粘贴无关内容。\n\n' +
+      results.map(function (r, ri) { return '【' + steps[ri].title + '】\n' + r; }).join('\n\n').slice(0, 12000) +
+      '\n\n用户原任务：' + taskText;
+    var mergeMsg = { role: 'assistant', content: '', reasoning: '', files: [], pending: true };
+    var mergePaint = function () { msg.content = mergeMsg.content; paint(); };
+    await streamByokResilient(mergeMsg, req.concat([{ role: 'user', content: mergePrompt }]), ctl, mergePaint, cfg);
+    msg.content = mergeMsg.content;
+    msg.reasoning = mergeMsg.reasoning || '';
+    var mu = mergeMsg.usage || null;
+    addU(mu);
+    msg.usage = { prompt_tokens: total.prompt_tokens, completion_tokens: total.completion_tokens, total_tokens: total.total_tokens };
+    msg.agent.ms = performance.now() - t0;
+    paint();
   }
 
   // 本地演示：逐字显示，但完全不碰网络
@@ -2462,7 +2720,9 @@
       if (msg.thinkMs == null && msg.reasoning) msg.thinkMs = performance.now() - t0;
       msg.pending = false;
       msg.done = true;
+      recordUsage(msg);
       paint();
+      refreshBalance();
 
       // 空回复且无错误 → 移除空气泡
       if (!msg.content && !msg.reasoning && !msg.error) {
@@ -2512,12 +2772,24 @@
       return;
     }
 
+    if (accessMode() === 'byok' && state.settings.agentMode) {
+      try {
+        await runClientAgent(s, msg, req, ctl, paint, t0);
+      } catch (err) {
+        if (err && err.name === 'AbortError') msg.stopped = true;
+        else msg.error = (err && err.message) || '子智能体运行失败';
+      } finally {
+        finalizeMessage();
+      }
+      return;
+    }
+
     if (accessMode() !== 'server') {
       try {
         if (accessMode() === 'local') {
           await streamLocal(msg, req, ctl, paint);
         } else {
-          await streamDirect(msg, req, ctl, paint, { url: byokEndpoint(), model: byokModel(), key: byokKey() });
+          await streamByokResilient(msg, req, ctl, paint, { url: byokEndpoint(), model: byokModel(), key: byokKey(), withUsage: true });
         }
       } catch (err) {
         if (err && err.name === 'AbortError') {
@@ -3107,6 +3379,9 @@
     $('#setByokBase').value = st.byokBase || '';
     $('#setByokKey').value = st.byokKey || '';
     $('#setByokModel').value = st.byokModel || '';
+    $('#setPriceIn').value = st.priceIn != null ? st.priceIn : 2;
+    $('#setPriceOut').value = st.priceOut != null ? st.priceOut : 8;
+    $('#setBalanceStart').value = st.balanceStart != null ? st.balanceStart : 0;
     $('#byokOut').textContent = '';
     $('#byokOut').className = 'test-out';
     syncAccessFields();
@@ -3114,7 +3389,7 @@
     $('#ollamaOut').className = 'test-out';
     $('#settingsMask').hidden = false;
     if (window.innerWidth > 860) {
-      setTimeout(function () { $('#setProvider').focus(); }, 60);
+      setTimeout(function () { (STANDALONE ? $('#setByokKey') : $('#setProvider')).focus(); }, 60);
     }
   }
   function closeSettings() { $('#settingsMask').hidden = true; }
@@ -3122,6 +3397,8 @@
   function syncAccessFields() {
     var mode = $('#setAccess').value;
     $('#byokBox').style.display = mode === 'byok' ? 'flex' : 'none';
+    var uc = $('#usageCfg'); if (uc) uc.style.display = mode === 'byok' ? 'flex' : 'none';
+    var uh = $('#usageHint'); if (uh) uh.style.display = mode === 'byok' ? '' : 'none';
     $('#providerField').style.display = mode === 'server' ? '' : 'none';
     $('#modelField').style.display = mode === 'server' ? '' : 'none';
     var of = $('#ollamaField'); if (of) of.style.display = mode === 'server' ? '' : 'none';
@@ -3184,10 +3461,14 @@
     state.settings.byokBase = ($('#setByokBase').value || '').trim();
     state.settings.byokKey = ($('#setByokKey').value || '').trim();
     state.settings.byokModel = ($('#setByokModel').value || '').trim() || 'deepseek-chat';
+    state.settings.priceIn = Math.max(0, Number($('#setPriceIn').value) || 0);
+    state.settings.priceOut = Math.max(0, Number($('#setPriceOut').value) || 0);
+    state.settings.balanceStart = Math.max(0, Number($('#setBalanceStart').value) || 0);
     closeSettings();
     renderHeader();
     renderAccount();
     save();
+    refreshBalance();
     toast('设置已保存');
     checkBackend();
   }
@@ -3235,6 +3516,26 @@
   async function refreshBalance() {
     var chip = $('#balanceChip');
     if (!chip) return;
+    if (accessMode() === 'byok') {
+      var u = loadUsage();
+      var start = Number(state.settings.balanceStart) || 0;
+      chip.hidden = false;
+      if (start > 0) {
+        var left = Math.max(0, start - u.cost);
+        chip.textContent = '¥' + left.toFixed(2);
+        chip.title = '预估剩余 ¥' + left.toFixed(2) + '（起始 ¥' + start.toFixed(2) + ' - 预估花费 ¥' + fmtCost(u.cost) + '），点击看明细';
+        chip.classList.toggle('low', left <= 1);
+      } else if (u.total > 0) {
+        chip.textContent = '≈¥' + fmtCost(u.cost);
+        chip.title = '本机累计 ' + fmtNum(u.total) + ' tokens，预估花费 ¥' + fmtCost(u.cost) + '，点击看明细';
+        chip.classList.toggle('low', false);
+      } else {
+        chip.textContent = '¥0.00';
+        chip.title = '还没有用量；点击查看计费说明';
+        chip.classList.remove('low');
+      }
+      return;
+    }
     if (accessMode() !== 'server') { chip.hidden = true; return; }
     try {
       var res = await fetch(apiURL('/api/balance'), { headers: { Accept: 'application/json', 'ngrok-skip-browser-warning': 'true' } });
@@ -3844,13 +4145,34 @@
     $('#testBtn').addEventListener('click', testConnection);
     $('#testOllamaBtn').addEventListener('click', testOllama);
     $('#agentBtn').addEventListener('click', function () {
-      if (accessMode() !== 'server') { toast('子智能体需要连接自建后端'); return; }
+      if (accessMode() === 'local') { toast('本地演示模式不能调用模型'); return; }
       state.settings.agentMode = !state.settings.agentMode;
       save();
       renderHeader();
       toast(state.settings.agentMode ? '子智能体已开启：复杂任务会先拆解再执行' : '子智能体已关闭');
     });
-    $('#balanceChip').addEventListener('click', refreshBalance);
+    $('#balanceChip').addEventListener('click', function () {
+      if (accessMode() === 'byok') {
+        var pop = $('#usagePop');
+        if (pop && !pop.hidden) { pop.hidden = true; return; }
+        renderUsagePop();
+      } else {
+        refreshBalance();
+      }
+    });
+    var up = $('#usagePop');
+    if (up) up.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-u]');
+      if (!b) return;
+      if (b.getAttribute('data-u') === 'reset') {
+        saveUsage({ requests: 0, prompt: 0, completion: 0, total: 0, cost: 0, since: Date.now() });
+        renderUsagePop();
+        refreshBalance();
+        toast('本机用量统计已清零');
+      } else {
+        up.hidden = true;
+      }
+    });
     $('#setAccess').addEventListener('change', syncAccessFields);
     var tbb = $('#testByokBtn'); if (tbb) tbb.addEventListener('click', testByok);
     $('#testSpeakBtn').addEventListener('click', ttsTest);
@@ -3867,6 +4189,9 @@
       $('#setOllamaFallback').checked = od.ollamaFallback;
       $('#setOllamaBase').value = od.ollamaBase;
       $('#setOllamaModel').value = od.ollamaModel;
+      $('#setPriceIn').value = od.priceIn;
+      $('#setPriceOut').value = od.priceOut;
+      $('#setBalanceStart').value = od.balanceStart;
       toast('已恢复默认');
     });
     $('#clearAll').addEventListener('click', function () {
@@ -4300,7 +4625,7 @@
   function init() {
     load();
     // 直接双击打开本地文件、且从未保存过设置时，默认进本地演示模式（不联网）
-    if (location.protocol === 'file:' && !readJSON(SETTINGS_KEY)) state.settings.access = 'local';
+    if (!STANDALONE && location.protocol === 'file:' && !readJSON(SETTINGS_KEY)) state.settings.access = 'local';
     var qa = '';
     try { qa = new URLSearchParams(location.search).get('access') || ''; } catch (e) {}
     if (qa === 'local' || qa === 'byok' || qa === 'server') state.settings.access = qa;
@@ -4308,11 +4633,22 @@
     bindMedia();
     renderAll();
     renderAccount();
+    if (STANDALONE) {
+      var ep = $('#empty p');
+      if (ep) ep.textContent = '免登录 · 对话自动保存在本机浏览器 · 支持任意 OpenAI 兼容接口（DeepSeek / Kimi / OpenAI / 硅基流动…）';
+    }
     grow();
     syncSend();
     save(); // 用新结构覆盖本地存储，清掉旧版本可能残留的密钥字段
     bootstrapAuth();
     refreshBalance();
+    if (STANDALONE && !byokKey()) {
+      setTimeout(function () {
+        openSettings();
+        var hint = $('#accessHint');
+        if (hint) hint.textContent = '第一次使用：填 API 地址和 Key 就能开始。任何 OpenAI 兼容接口都行；Key 只存这台设备的浏览器，不会上传到任何服务器。';
+      }, 400);
+    }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

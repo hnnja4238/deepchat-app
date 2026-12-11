@@ -9,7 +9,8 @@
   },
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check auth.js && node --check db.js && node --check mailer.js && node --check artifacts.js && node --check media.js"
+    "check": "node --check server.js && node --check auth.js && node --check db.js && node --check mailer.js && node --check artifacts.js && node --check media.js",
+    "build:standalone": "node scripts/build-standalone.js"
   },
   "dependencies": {
     "@ngrok/ngrok": "^1.8.1",

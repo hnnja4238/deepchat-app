@@ -4,7 +4,26 @@
 
 ![DeepChat 界面](docs/preview.png)
 
-前端是一个约 160KB 的 `public/index.html`，没有构建步骤、没有 npm 依赖；后端只用 Node 22 内置的 `node:sqlite`，不依赖任何数据库服务。
+前端是一个约 200KB 的 `public/index.html`，没有构建步骤、没有 npm 依赖；后端只用 Node 22 内置的 `node:sqlite`，不依赖任何数据库服务。
+
+## 免登录单文件版（推荐先试）
+
+仓库根目录的 `index.html` 就是免登录版，双击即用，也可以直接托管到 GitHub Pages / Surge / 任意静态空间：
+
+- **不用注册、不用后端**，打开就能聊；对话自动存在浏览器 `localStorage`，关掉再开还在。
+- **默认「自带 API Key」**：设置里填 API 地址、Key、模型名即可，任何 OpenAI 兼容接口都能用（DeepSeek、Kimi、OpenAI、硅基流动、vLLM、Ollama…）。
+- **子智能体也能用**：顶栏打开后，浏览器会依次完成「规划 → 分步执行 → 汇总」，每步显示耗时和 token。
+- **断流自动续写**：网络抖动导致流被截断时，自动带上已写内容请求续写，不从头再来。
+- **token 与费用**：每条回复显示 `tokens · 预估费用 · 耗时`；顶栏显示本机累计花费，点开可看输入/输出 token、单价，填了账户余额还能显示「预估剩余」。
+- **零请求启动**：没填 Key 之前不会发任何网络请求。
+
+这个文件由 `public/index.html` 生成，改完前端后执行：
+
+```bash
+node scripts/build-standalone.js     # 或 npm run build:standalone
+```
+
+> 注意：Key 存在浏览器本地，公共电脑上用完请点「退出/清除」；部分服务商不开放浏览器跨域（CORS），这种情况需要改用下面的自建后端形态。费用是按你填的单价估算，精确账单以服务商控制台为准。
 
 ## 三种形态，按需选
 
@@ -131,7 +150,9 @@ email-check.js     QQ 邮箱 RCPT 预检，避免「发送成功但收不到」
 firewall.js        应用层防火墙与安全响应头
 monitor.js         开发者面板的数据采集
 backup.js          数据库定时备份
+index.html         免登录单文件版（由 public/index.html 生成，GitHub Pages 首页）
 public/index.html  完整单文件前端（无构建）
+scripts/build-standalone.js  生成免登录版
 public/developer.html  开发者监控页
 public/offline.html    浏览器本地推理的离线页（Transformers.js）
 profiles/          三种形态的部署配置
