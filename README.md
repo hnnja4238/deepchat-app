@@ -16,7 +16,7 @@ GitHub 仓库：<https://github.com/hnnja4238/deepchat-app>（备用镜像 <http
 
 - **不用注册、不用后端**，打开就能聊；对话自动存在浏览器 `localStorage`，关掉再开还在。
 - **默认不预置任何 API**：地址、Key、模型全部留空，由使用者自己添加；没有 Key 之前不会发任何请求。
-- **常见服务商一键填地址**：DeepSeek、OpenAI、Claude（Anthropic）、Kimi（Moonshot）、通义千问（DashScope）、豆包（火山方舟）、本机 Ollama、硅基流动，也可以选「自定义」填任意 OpenAI 兼容接口。
+- **常见服务商一键填地址**：DeepSeek、OpenAI、Claude（Anthropic）、Kimi（Moonshot）、通义千问（DashScope）、豆包（火山方舟）、本机 Ollama、硅基流动；也可以直接填「自定义 BASE URL」，接入中转站、代理或任意 OpenAI 兼容接口，设置里会实时显示最终请求地址。
 - **Claude 原生支持**：不是套一层兼容层，直接走 Anthropic Messages API（带 `anthropic-dangerous-direct-browser-access`，浏览器可直连）。
 - **可保存多个 API**：填好后点「加入常用」，以后在设置里一键切换；Key 只存本机浏览器。
 - **子智能体也能用**：顶栏打开后，浏览器会依次完成「规划 → 分步执行 → 汇总」，每步显示耗时和 token。
