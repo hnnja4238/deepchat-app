@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<title>DeepChat 开发者监控</title>
+<style>
+:root{
+  --bg:#f4f7fb; --panel:rgba(255,255,255,.78); --panel2:#fff; --text:#162033;
+  --muted:#6b7890; --line:rgba(22,32,51,.10); --accent:#4d6bfe; --accent2:#20b486;
+  --warn:#e39b28; --bad:#e25555; --shadow:0 18px 60px rgba(37,55,88,.12);
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#0b1020;--panel:rgba(20,28,46,.76);--panel2:#141c2e;--text:#e9eefb;--muted:#94a3b8;--line:rgba(233,238,251,.10);--shadow:0 18px 60px rgba(0,0,0,.32);}
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+body{background-image:radial-gradient(900px 500px at 10% -10%,rgba(77,107,254,.18),transparent 60%),radial-gradient(700px 500px at 95% 0%,rgba(32,180,134,.12),transparent 55%);background-attachment:fixed}
+a{color:var(--accent)}
+.wrap{max-width:1120px;margin:0 auto;padding:22px 18px 64px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:750;letter-spacing:.2px}
+.logo{width:34px;height:34px;border-radius:11px;background:linear-gradient(145deg,#4d6bfe,#7f9aff);display:grid;place-items:center;color:#fff;font-weight:800;box-shadow:0 8px 24px rgba(77,107,254,.3)}
+.badge{font-size:12px;padding:5px 9px;border:1px solid var(--line);border-radius:999px;color:var(--muted);background:var(--panel)}
+.btn{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:11px;padding:9px 13px;font-size:13px;font-weight:650;cursor:pointer;transition:.18s}
+.btn:hover{transform:translateY(-1px);border-color:rgba(77,107,254,.45)}
+.btn.primary{background:var(--accent);border-color:transparent;color:#fff;box-shadow:0 8px 24px rgba(77,107,254,.25)}
+.btn.danger{color:var(--bad)}
+.btn:disabled{opacity:.55;cursor:not-allowed;transform:none}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.auth{max-width:430px;margin:10vh auto 0;padding:26px}
+.auth h1{font-size:22px;margin:0 0 6px}
+.auth p{margin:0 0 18px;color:var(--muted);font-size:13px;line-height:1.7}
+.field{margin:12px 0}
+.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+.input{width:100%;padding:12px 13px;border-radius:11px;border:1px solid var(--line);background:rgba(255,255,255,.55);color:var(--text);font-size:14px;outline:none}
+@media (prefers-color-scheme:dark){.input{background:rgba(0,0,0,.16)}}
+.input:focus{border-color:rgba(77,107,254,.65);box-shadow:0 0 0 3px rgba(77,107,254,.12)}
+.tabs{display:flex;gap:8px;margin:12px 0 4px}
+.tab{flex:1;text-align:center;padding:9px;border-radius:10px;border:1px solid var(--line);font-size:13px;color:var(--muted);cursor:pointer;background:transparent}
+.tab.on{color:var(--accent);border-color:rgba(77,107,254,.45);background:rgba(77,107,254,.08);font-weight:700}
+.msg{font-size:12.5px;line-height:1.6;margin-top:10px;min-height:20px;color:var(--muted)}
+.msg.err{color:var(--bad)}
+.msg.ok{color:var(--accent2)}
+.hidden{display:none!important}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:12px}
+.metric{padding:16px;min-height:120px;position:relative;overflow:hidden}
+.metric .k{font-size:12px;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
+.metric .v{font-size:30px;font-weight:780;letter-spacing:-.8px;margin-top:7px;font-variant-numeric:tabular-nums}
+.metric .s{font-size:12px;color:var(--muted);margin-top:6px}
+.metric.w4{grid-column:span 3}.metric.w6{grid-column:span 6}.metric.w8{grid-column:span 8}.metric.w12{grid-column:span 12}
+.bar{height:8px;background:rgba(127,140,170,.18);border-radius:999px;overflow:hidden;margin-top:12px}
+.bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,#4d6bfe,#7f9aff);border-radius:999px;transition:width .5s ease}
+.bar.green>i{background:linear-gradient(90deg,#20b486,#4bd6a8)}
+.bar.orange>i{background:linear-gradient(90deg,#e39b28,#f3bd5d)}
+.section{margin-top:12px;padding:16px}
+.section h2{font-size:14px;margin:0 0 12px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.section h2 small{font-weight:500;color:var(--muted);font-size:11.5px}
+.status-dot{width:8px;height:8px;border-radius:50%;display:inline-block;background:var(--muted);box-shadow:0 0 0 3px rgba(127,140,170,.15)}
+.status-dot.ok{background:var(--accent2);box-shadow:0 0 0 3px rgba(32,180,134,.15)}
+.status-dot.bad{background:var(--bad);box-shadow:0 0 0 3px rgba(226,85,85,.15)}
+.svc{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}
+.svc:last-child{border-bottom:0}
+.svc .l{display:flex;align-items:center;gap:9px;min-width:0}
+.svc .n{font-size:13.5px;font-weight:650}
+.svc .d{font-size:11.5px;color:var(--muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.svc .r{font-size:11.5px;color:var(--muted);text-align:right;flex:none}
+.table{width:100%;border-collapse:collapse;font-size:12.5px}
+.table th{text-align:left;color:var(--muted);font-weight:600;padding:0 8px 8px;white-space:nowrap}
+.table td{padding:8px;border-top:1px solid var(--line);vertical-align:middle}
+.table td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.table .cmd{max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.table .pname{font-weight:650}
+.pill{font-size:10.5px;padding:2px 6px;border-radius:6px;background:rgba(77,107,254,.1);color:var(--accent)}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+.note{font-size:12px;line-height:1.7;color:var(--muted);margin-top:10px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+footer{color:var(--muted);font-size:11.5px;text-align:center;margin-top:22px;line-height:1.8}
+@media (max-width:760px){
+  .wrap{padding:16px 12px 52px}
+  .metric.w4,.metric.w6,.metric.w8{grid-column:span 6}
+  .metric.w12{grid-column:span 12}
+  .metric .v{font-size:24px}
+  .table .cmd{max-width:150px}
+  .top .badge{display:none}
+}
+@media (max-width:430px){
+  .metric.w4,.metric.w6,.metric.w8{grid-column:span 12}
+  .auth{padding:20px;margin-top:5vh}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand"><div class="logo">D</div><div>DeepChat <span style="color:var(--muted);font-weight:500">开发者监控</span></div></div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <span class="badge" id="who">仅开发者可见</span>
+      <button class="btn hidden" id="logout">退出</button>
+    </div>
+  </header>
+
+  <section class="card auth" id="authView">
+    <h1>开发者实时监控</h1>
+    <p>此页面仅允许 <b>dev@example.com</b> 登录。其他邮箱即使拿到地址也无法读取任何监控数据。</p>
+    <div class="tabs">
+      <button class="tab on" data-mode="code">邮箱验证码</button>
+      <button class="tab" data-mode="password">密码登录</button>
+    </div>
+    <div id="codePane">
+      <div class="field"><label>开发者邮箱</label><input class="input" id="email" value="dev@example.com" readonly></div>
+      <div style="display:flex;gap:8px">
+        <input class="input" id="code" placeholder="6 位验证码" inputmode="numeric" autocomplete="one-time-code">
+        <button class="btn" id="sendCode" style="white-space:nowrap">发送验证码</button>
+      </div>
+      <button class="btn primary" id="codeLogin" style="width:100%;margin-top:12px">进入监控</button>
+    </div>
+    <div id="passwordPane" class="hidden">
+      <div class="field"><label>开发者邮箱</label><input class="input" value="dev@example.com" readonly></div>
+      <div class="field"><label>密码</label><input class="input" id="password" type="password" placeholder="账号密码"></div>
+      <button class="btn primary" id="passwordLogin" style="width:100%">进入监控</button>
+    </div>
+    <div class="msg" id="authMsg"></div>
+  </section>
+
+  <main id="dash" class="hidden">
+    <div class="grid">
+      <div class="card metric w4"><div class="k"><span>CPU 使用率</span><span id="cpuCores">-</span></div><div class="v" id="cpuVal">--%</div><div class="bar"><i id="cpuBar"></i></div><div class="s" id="loadVal">负载 --</div></div>
+      <div class="card metric w4"><div class="k"><span>内存</span><span id="memPct">-</span></div><div class="v" id="memVal">--</div><div class="bar green"><i id="memBar"></i></div><div class="s" id="memSub">--</div></div>
+      <div class="card metric w4"><div class="k"><span>网络</span><span>实时</span></div><div class="v" id="netVal">--</div><div class="bar orange"><i id="netBar"></i></div><div class="s" id="netSub">↓ -- / ↑ --</div></div>
+      <div class="card metric w4"><div class="k"><span>磁盘</span><span id="diskPct">-</span></div><div class="v" id="diskVal">--</div><div class="bar"><i id="diskBar"></i></div><div class="s" id="diskSub">--</div></div>
+    </div>
+
+    <div class="grid" style="margin-top:12px">
+      <div class="card metric w4"><div class="k"><span>账号总数</span><span id="accActive">--</span></div><div class="v" id="accTotal">--</div><div class="s">有效账号</div></div>
+      <div class="card metric w4"><div class="k"><span>在线会话</span><span>实时</span></div><div class="v" id="accSessions">--</div><div class="s">未过期登录态</div></div>
+      <div class="card metric w4"><div class="k"><span>近 24 小时</span><span>新增 / 登录</span></div><div class="v" id="accNew">--</div><div class="s" id="accLogin">--</div></div>
+    </div>
+
+    <div class="grid" style="margin-top:12px">
+      <section class="card section w8">
+        <h2>进程排行 <small id="procTime">等待刷新</small></h2>
+        <div style="overflow:auto">
+          <table class="table">
+            <thead><tr><th>进程</th><th>PID</th><th>CPU</th><th>内存</th><th>RSS</th></tr></thead>
+            <tbody id="procBody"><tr><td colspan="5" style="color:var(--muted)">加载中…</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card section w4">
+        <h2>服务状态 <small>自动拉起</small></h2>
+        <div id="svcList"></div>
+        <div class="actions" style="margin-top:14px">
+          <button class="btn primary" data-action="start">一键启动</button>
+          <button class="btn" data-action="restart">重启</button>
+          <button class="btn danger" data-action="stop">停止</button>
+          <button class="btn" data-action="status">检查状态</button>
+        </div>
+        <div class="note" id="actionMsg"></div>
+      </section>
+    </div>
+
+    <div class="grid" style="margin-top:12px">
+      <section class="card section w6">
+        <h2>Ollama 本地推理</h2>
+        <div id="ollamaBox"></div>
+      </section>
+      <section class="card section w6">
+        <h2>保活守护</h2>
+        <div id="keepBox"></div>
+        <div class="note">30 秒心跳；每 10 分钟短推理；模型未安装时自动跳过。平台仍可能回收整个沙箱，保活只能降低概率，不能替代平台级常驻实例。</div>
+      </section>
+    </div>
+
+    <footer>
+      <div id="hostLine">--</div>
+      <div>数据每 2 秒刷新 · 仅 dev@example.com 可读 · 不显示任何 API Key</div>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  var DEV_EMAIL = 'dev@example.com';
+  var TOKEN_KEY = 'deepchat.dev.token.v1';
+  // Surge 静态站需要跨域访问固定后端；后端同源页面留空。
+  var API_BASE = /(^|\.)surge\.sh$/i.test(location.hostname) ? 'https://deepchat-api.fadehost.app' : '';
+  var TOKEN_ORIGINS = ['https://deepchat-ai-2026.surge.sh', 'https://deepchat-api.fadehost.app'];
+  var state = { token: '', timer: null, busy: false, mode: 'code' };
+
+  function $(s){ return document.querySelector(s); }
+  function el(tag, cls, text){ var e=document.createElement(tag); if(cls)e.className=cls; if(text!=null)e.textContent=text; return e; }
+  function fmtBytes(n){
+    n=Number(n)||0; if(n<1024)return n+' B'; var u=['KB','MB','GB','TB']; var i=-1;
+    do{n/=1024;i++}while(n>=1024&&i<u.length-1); return (n>=10?n.toFixed(0):n.toFixed(1))+' '+u[i];
+  }
+  function fmtTime(ts){
+    if(!ts) return '--'; var d=new Date(Number(ts)); if(isNaN(d.getTime())) return String(ts);
+    return d.toLocaleString('zh-CN',{hour12:false});
+  }
+  function setMsg(text, type){
+    var m=$('#authMsg'); m.textContent=text||''; m.className='msg'+(type?' '+type:'');
+  }
+  function showAuth(){
+    $('#authView').classList.remove('hidden'); $('#dash').classList.add('hidden');
+    $('#logout').classList.add('hidden'); $('#who').textContent='仅开发者可见';
+    if(state.timer){clearInterval(state.timer);state.timer=null;}
+  }
+  function showDash(){
+    $('#authView').classList.add('hidden'); $('#dash').classList.remove('hidden');
+    $('#logout').classList.remove('hidden'); $('#who').textContent=DEV_EMAIL;
+  }
+  async function api(path, opts){
+    opts=opts||{}; var headers=Object.assign({'Accept':'application/json','ngrok-skip-browser-warning':'true'}, opts.headers||{});
+    if(opts.body) headers['Content-Type']='application/json';
+    if(state.token) headers.Authorization='Bearer '+state.token;
+    var res=await fetch(API_BASE + path, Object.assign({}, opts, {headers:headers}));
+    var text=await res.text(); var data={}; try{data=text?JSON.parse(text):{}}catch(e){data={raw:text}};
+    if(!res.ok){
+      var err=new Error(data.message||data.error||('HTTP '+res.status)); err.status=res.status; err.code=data.code||data.error; throw err;
+    }
+    return data;
+  }
+  function saveToken(t){ state.token=t||''; try{t?localStorage.setItem(TOKEN_KEY,t):localStorage.removeItem(TOKEN_KEY)}catch(e){} }
+  function loadToken(){ try{return localStorage.getItem(TOKEN_KEY)||''}catch(e){return ''} }
+  function mainAppToken(){
+    try{
+      var d=JSON.parse(localStorage.getItem('deepchat.auth.v2')||'null');
+      return d && d.token ? String(d.token) : '';
+    }catch(e){ return ''; }
+  }
+
+  async function sendCode(){
+    var btn=$('#sendCode'); if(!btn)return;
+    btn.disabled=true; setMsg('正在发送验证码…');
+    try{
+      var r=await api('/api/auth/send-code',{method:'POST',body:JSON.stringify({email:DEV_EMAIL,purpose:'login'})});
+      setMsg(r.message||'验证码已发送，请检查邮箱（含垃圾箱）','ok');
+    }catch(e){
+      setMsg(e.message||'发送失败，请稍后再试','err');
+    }finally{ btn.disabled=false; }
+  }
+  async function codeLogin(){
+    var code=($('#code').value||'').trim();
+    if(!/^\d{6}$/.test(code)){setMsg('请输入 6 位数字验证码','err');return;}
+    setMsg('正在登录…');
+    try{
+      var r=await api('/api/auth/login-code',{method:'POST',body:JSON.stringify({email:DEV_EMAIL,code:code})});
+      if(!r.token || !r.user || String(r.user.email||'').toLowerCase()!==DEV_EMAIL){ throw new Error('该账号不是开发者账号'); }
+      saveToken(r.token); showDash(); await loadAll(); startTimer();
+      setMsg('');
+    }catch(e){ setMsg(e.message||'登录失败','err'); }
+  }
+  async function passwordLogin(){
+    var pw=($('#password').value||'');
+    if(!pw){setMsg('请输入密码','err');return;}
+    setMsg('正在登录…');
+    try{
+      var r=await api('/api/auth/login',{method:'POST',body:JSON.stringify({email:DEV_EMAIL,password:pw})});
+      if(!r.token || !r.user || String(r.user.email||'').toLowerCase()!==DEV_EMAIL){ throw new Error('该账号不是开发者账号'); }
+      saveToken(r.token); showDash(); await loadAll(); startTimer(); setMsg('');
+    }catch(e){ setMsg(e.message||'登录失败','err'); }
+  }
+  function logout(){
+    api('/api/auth/logout',{method:'POST',body:'{}'}).catch(function(){});
+    saveToken(''); showAuth(); setMsg('已退出','ok');
+  }
+
+  function bar(id, pct, color){
+    var e=$(id); if(!e)return; pct=Math.max(0,Math.min(100,Number(pct)||0));
+    e.style.width=pct.toFixed(1)+'%';
+    if(color==='green') e.parentElement.classList.add('green'); else e.parentElement.classList.remove('green');
+  }
+  function renderOverview(d){
+    if(!d) return;
+    var cpu=d.cpu||{}, mem=d.memory||{}, disk=d.disk||{}, net=d.network||{}, host=d.host||{};
+    $('#cpuVal').textContent=(cpu.percent!=null?Number(cpu.percent).toFixed(1):'--')+'%';
+    $('#cpuCores').textContent=(host.cores||cpu.cores||'-')+' 核';
+    bar('#cpuBar',cpu.percent);
+    $('#loadVal').textContent='负载 '+(host.load1!=null?host.load1:'--')+' / '+(host.load5!=null?host.load5:'--')+' / '+(host.load15!=null?host.load15:'--');
+    $('#memVal').textContent=fmtBytes(mem.usedKb*1024);
+    $('#memPct').textContent=(mem.percent!=null?mem.percent:'--')+'%';
+    bar('#memBar',mem.percent,'green');
+    $('#memSub').textContent='共 '+fmtBytes(mem.totalKb*1024)+' · 可用 '+fmtBytes(mem.availableKb*1024)+(mem.swapTotalKb?' · Swap '+fmtBytes(mem.swapUsedKb*1024):'');
+    $('#netVal').textContent=(net.rxMbps!=null?net.rxMbps.toFixed(2):'0.00')+' Mbps';
+    $('#netSub').textContent='↓ '+fmtBytes(net.rxBps)+'/s · ↑ '+fmtBytes(net.txBps)+'/s';
+    bar('#netBar',Math.min(100,(Number(net.rxMbps)||0)*10),'orange');
+    $('#diskVal').textContent=(disk.percent!=null?disk.percent:'--')+'%';
+    $('#diskPct').textContent=fmtBytes(disk.freeBytes)+' 可用';
+    bar('#diskBar',disk.percent);
+    $('#diskSub').textContent='共 '+fmtBytes(disk.totalBytes)+' · 已用 '+fmtBytes(disk.usedBytes);
+    $('#hostLine').textContent=(host.hostname||'-')+' · '+((host.platform)||'-')+' · 运行 '+(host.uptimeSec?Math.floor(host.uptimeSec/3600)+' 小时':'--');
+    renderServices(d.services||[]);
+    renderProcesses(d.processes||[]);
+    renderOllama(d.ollama||{});
+    renderKeepalive(d.keepalive||{});
+    renderAccounts(d.accounts||{});
+    $('#procTime').textContent='更新 '+fmtTime(d.timestamp);
+  }
+  function renderAccounts(a){
+    if(!a) return;
+    $('#accTotal').textContent = a.total != null ? a.total : '--';
+    $('#accActive').textContent = (a.active != null ? a.active : '-') + ' 有效';
+    $('#accSessions').textContent = a.sessions != null ? a.sessions : '--';
+    $('#accNew').textContent = a.new24h != null ? a.new24h : '--';
+    $('#accLogin').textContent = '登录 ' + (a.logins24h != null ? a.logins24h : '-') + ' · 库 ' + fmtBytes(a.dbBytes);
+  }
+  function renderServices(list){
+    var box=$('#svcList'); box.innerHTML='';
+    list.forEach(function(s){
+      var row=el('div','svc');
+      var left=el('div','l');
+      left.appendChild(el('span','status-dot '+(s.running?'ok':'bad')));
+      var mid=el('div'); mid.appendChild(el('div','n',s.name));
+      mid.appendChild(el('div','d',s.detail||''));
+      left.appendChild(mid);
+      var right=el('div','r', s.health?'健康':(s.running?'运行':'停止'));
+      if(s.pid) right.appendChild(el('div','', 'PID '+s.pid));
+      row.appendChild(left); row.appendChild(right); box.appendChild(row);
+    });
+  }
+  function renderProcesses(list){
+    var body=$('#procBody'); body.innerHTML='';
+    if(!list.length){ body.innerHTML='<tr><td colspan="5" style="color:var(--muted)">暂无数据</td></tr>'; return; }
+    list.forEach(function(p){
+      var tr=el('tr');
+      var td1=el('td'); td1.appendChild(el('div','pname',p.name||''));
+      td1.appendChild(el('div','cmd',p.label||''));
+      tr.appendChild(td1);
+      tr.appendChild(el('td','num',String(p.pid)));
+      var c=el('td','num'); c.appendChild(el('span','pill',(Number(p.cpu)||0).toFixed(1)+'%')); tr.appendChild(c);
+      tr.appendChild(el('td','num',(Number(p.mem)||0).toFixed(1)+'%'));
+      tr.appendChild(el('td','num',(Number(p.rssMb)||0).toFixed(1)+' MB'));
+      body.appendChild(tr);
+    });
+  }
+  function renderOllama(o){
+    var box=$('#ollamaBox'); box.innerHTML='';
+    var row=el('div','svc');
+    var left=el('div','l'); left.appendChild(el('span','status-dot '+(o.running?'ok':'bad')));
+    var mid=el('div'); mid.appendChild(el('div','n','Ollama API'));
+    mid.appendChild(el('div','d',(o.running?'运行中':'未运行')+(o.version?' · v'+o.version:'')));
+    left.appendChild(mid); row.appendChild(left);
+    row.appendChild(el('div','r',o.endpoint||''));
+    box.appendChild(row);
+    var models=o.installedModels||[];
+    var p=el('div','note');
+    p.innerHTML='接口：<span class="mono">'+(o.endpoint||'--')+'</span><br>OpenAI 兼容：<span class="mono">'+(o.openaiEndpoint||'--')+'</span><br>推荐模型：<b>'+(o.recommendedModel||'--')+'</b><br>已安装：'+(models.length?models.join('、'):'<span style="color:var(--warn)">未拉取模型</span>')+'';
+    box.appendChild(p);
+    if(o.note){ box.appendChild(el('div','note',o.note)); }
+  }
+  function renderKeepalive(k){
+    var box=$('#keepBox'); box.innerHTML='';
+    var rows=[
+      ['守护心跳', k.lastHeartbeat||'--'],
+      ['上次短推理', k.lastInferenceAt||'--'],
+      ['推理结果', k.lastInferenceResult||'--'],
+      ['模型', k.model||'--'],
+      ['间隔', (k.heartbeatIntervalSec||30)+' 秒 / '+(k.inferenceIntervalSec||600)+' 秒']
+    ];
+    rows.forEach(function(r){
+      var row=el('div','svc'); var l=el('div','l'); l.appendChild(el('span','status-dot '+(k.updatedAt&&Date.now()-Number(k.updatedAt)<120000?'ok':'bad')));
+      l.appendChild(el('div','n',r[0])); var rr=el('div','r',String(r[1])); row.appendChild(l); row.appendChild(rr); box.appendChild(row);
+    });
+  }
+  async function loadAll(){
+    try{
+      var d=await api('/api/developer/overview');
+      if(!d || d.developerEmail && d.developerEmail.toLowerCase()!==DEV_EMAIL){ showAuth(); setMsg('当前账号没有开发者权限','err'); return; }
+      renderOverview(d);
+    }catch(e){
+      if(e.status===401){ saveToken(''); showAuth(); setMsg('登录已过期，请重新登录','err'); }
+      else if(e.status===403){ showAuth(); setMsg('仅 dev@example.com 可访问','err'); }
+      else { $('#actionMsg').textContent='数据刷新失败：'+(e.message||'网络错误'); }
+    }
+  }
+  function startTimer(){
+    if(state.timer) clearInterval(state.timer);
+    state.timer=setInterval(function(){ if(!document.hidden) loadAll(); }, 2000);
+  }
+  async function action(name){
+    if(state.busy) return;
+    if(name==='stop' && !confirm('确认停止 Ollama 与保活守护？DeepChat 后端不会被停止。')) return;
+    state.busy=true; $('#actionMsg').textContent='正在执行 '+name+' …';
+    try{
+      var r=await api('/api/developer/action',{method:'POST',body:JSON.stringify({action:name})});
+      if(name==='status' && r.output){ $('#actionMsg').textContent=r.output; }
+      else { $('#actionMsg').textContent=r.message||'已下发'; setTimeout(loadAll,1500); }
+    }catch(e){ $('#actionMsg').textContent=e.message||'操作失败'; }
+    finally{ state.busy=false; }
+  }
+
+  document.addEventListener('click',function(ev){
+    var t=ev.target.closest('[data-action]'); if(t){ action(t.getAttribute('data-action')); }
+  });
+  document.querySelectorAll('.tab').forEach(function(tab){
+    tab.addEventListener('click',function(){
+      state.mode=tab.getAttribute('data-mode');
+      document.querySelectorAll('.tab').forEach(function(x){x.classList.toggle('on',x===tab)});
+      $('#codePane').classList.toggle('hidden',state.mode!=='code');
+      $('#passwordPane').classList.toggle('hidden',state.mode!=='password');
+      setMsg('');
+    });
+  });
+  $('#sendCode').addEventListener('click',sendCode);
+  $('#codeLogin').addEventListener('click',codeLogin);
+  $('#passwordLogin').addEventListener('click',passwordLogin);
+  $('#logout').addEventListener('click',logout);
+  $('#code').addEventListener('keydown',function(e){if(e.key==='Enter')codeLogin()});
+  $('#password').addEventListener('keydown',function(e){if(e.key==='Enter')passwordLogin()});
+
+  async function boot(){
+    state.token=loadToken() || mainAppToken();
+    if(!state.token){ showAuth(); return; }
+    try{
+      var me=await api('/api/developer/whoami');
+      if(!me.developer){ saveToken(''); showAuth(); setMsg('仅 dev@example.com 可访问','err'); return; }
+      showDash(); await loadAll(); startTimer();
+    }catch(e){
+      saveToken(''); showAuth();
+      setMsg(e.status===403?'仅 dev@example.com 可访问':'登录已过期，请重新登录', e.status===403?'err':'');
+    }
+  }
+
+  // 主站与开发者页不同域时 localStorage 不共享；由主站开窗后用 postMessage 递一次登录态。
+  window.addEventListener('message', function(e){
+    if (TOKEN_ORIGINS.indexOf(e.origin) < 0) return;
+    var d = e.data || {};
+    if (d.type !== 'deepchat:token' || !d.token) return;
+    var tok = String(d.token);
+    if (state.token === tok) return;
+    saveToken(tok);
+    setMsg('已接收主站登录状态','ok');
+    boot();
+  });
+
+  boot();
+})();
+</script>
+</body>
+</html>

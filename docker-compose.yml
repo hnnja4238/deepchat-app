@@ -1,0 +1,21 @@
+services:
+  deepchat:
+    build: .
+    container_name: deepchat
+    init: true
+    ports:
+      # 生产建议只绑定本机，由 Caddy/Nginx 反代 443；
+      # 若直接对外，改成 "8080:8080" 并在防火墙只放行需要的端口。
+      - "127.0.0.1:8080:8080"
+    env_file:
+      - .env
+    environment:
+      PORT: "8080"
+      DB_PATH: /app/data/deepchat.db
+    volumes:
+      - deepchat-data:/app/data
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+volumes:
+  deepchat-data:

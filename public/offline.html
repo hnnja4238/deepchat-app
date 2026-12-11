@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f8fd">
+<title>DeepChat 离线版</title>
+<style>
+:root{--bg:#f6f8fd;--card:#fff;--text:#171a22;--muted:#7b8499;--line:rgba(17,24,39,.08);--accent:#4d6bfe;--ok:#0d9f6e;--warn:#b26a00}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(900px 500px at 10% -10%,#dce6ff,transparent 65%),var(--bg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--text);min-height:100vh}
+.app{max-width:760px;margin:0 auto;padding:18px 14px 28px}
+.head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.logo{width:34px;height:34px;border-radius:10px;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:800}
+.title{font-size:18px;font-weight:800}.sub{font-size:11px;color:var(--muted);margin-top:2px}
+.badge{margin-left:auto;font-size:11px;padding:6px 9px;border-radius:999px;background:#eef2ff;color:#4254c8;font-weight:700}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;box-shadow:0 10px 30px -22px rgba(30,50,120,.35);margin-bottom:12px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+select,input,button{font:inherit}
+select,input{width:100%;padding:10px 11px;border-radius:10px;border:1px solid var(--line);background:#fbfcff;color:var(--text);outline:none}
+button{border:0;border-radius:10px;padding:10px 13px;background:var(--accent);color:#fff;font-weight:700;cursor:pointer}
+button.secondary{background:#eef2ff;color:#4254c8}
+button:disabled{opacity:.5;cursor:not-allowed}
+.hint{font-size:12px;line-height:1.6;color:var(--muted);margin-top:8px}
+.progress{height:8px;background:#eef1f8;border-radius:999px;overflow:hidden;margin-top:9px;display:none}
+.progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,#6f86ff,#4d6bfe);transition:width .25s}
+.status{font-size:12px;margin-top:8px;color:var(--muted);white-space:pre-wrap}
+.status.ok{color:var(--ok);font-weight:700}.status.warn{color:var(--warn)}
+.chat{background:var(--card);border:1px solid var(--line);border-radius:16px;min-height:300px;max-height:52vh;overflow:auto;padding:12px;margin-bottom:10px}
+.msg{max-width:88%;padding:10px 12px;border-radius:13px;font-size:14px;line-height:1.65;white-space:pre-wrap;margin:7px 0;word-break:break-word}
+.me{margin-left:auto;background:#eaf0ff;border-bottom-right-radius:4px}
+.ai{background:#f7f9fd;border:1px solid var(--line);border-bottom-left-radius:4px}
+.sys{font-size:11px;color:var(--muted);text-align:center;margin:8px 0;white-space:pre-wrap}
+.composer{display:flex;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px}
+.composer textarea{flex:1;resize:none;border:0;outline:none;background:transparent;min-height:42px;max-height:120px;padding:8px;font:inherit;color:var(--text)}
+.composer button{flex:0 0 auto;align-self:flex-end}
+.foot{font-size:11px;color:var(--muted);line-height:1.7;margin-top:12px;text-align:center}
+.warnbar{background:#fff7e8;border:1px solid #ffe1b0;color:#8a5a00;border-radius:12px;padding:10px 12px;font-size:12px;line-height:1.6;margin-bottom:12px}
+@media(max-width:420px){.app{padding:12px 10px 22px}.chat{max-height:48vh}}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="head">
+    <div class="logo">D</div>
+    <div><div class="title">DeepChat 离线版</div><div class="sub">模型在本机运行，断网也能聊</div></div>
+    <div class="badge" id="netBadge">检测中</div>
+  </div>
+
+  <div class="warnbar" id="warnBar">
+    <b>重要：</b>现在先联网打开本页并加载模型；14:00 断网后<b>不要刷新、不要关闭标签页</b>，直接继续用。建议点“保持屏幕常亮”，防止手机把页面挂起。
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <select id="modelSel">
+        <option value="onnx-community/Qwen2.5-0.5B-Instruct">中文优先 · Qwen2.5 0.5B（约 461MB，较慢）</option>
+        <option value="HuggingFaceTB/SmolLM2-360M-Instruct">轻量快速 · SmolLM2 360M（约 260MB，中文较弱）</option>
+        <option value="HuggingFaceTB/SmolLM2-135M-Instruct">极速保底 · SmolLM2 135M（约 112MB，只适合简单问答）</option>
+      </select>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button id="loadBtn">加载离线模型</button>
+      <button class="secondary" id="wakeBtn" type="button">保持屏幕常亮</button>
+      <button class="secondary" id="clearBtn" type="button">清空对话</button>
+    </div>
+    <div class="progress" id="progress"><i id="bar"></i></div>
+    <div class="status" id="status">尚未加载模型。</div>
+    <div class="hint">首次需联网下载模型，下载会缓存在浏览器；加载完成后本页不再请求服务器。Qwen 中文效果最好但手机较慢，时间不够可先用 360M 或 135M。</div>
+  </div>
+
+  <div class="chat" id="chat"></div>
+  <div class="composer">
+    <textarea id="input" rows="1" placeholder="断网后在这里输入…"></textarea>
+    <button id="sendBtn">发送</button>
+  </div>
+  <div class="foot">离线生成完全在本机完成，内容不会上传。回答可能比云端模型短、慢，复杂问题建议简短提问。</div>
+</div>
+
+<script type="module">
+import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.5';
+
+env.useBrowserCache = true;
+env.remoteHost = 'https://hf-mirror.com'; // 国内镜像，提升下载成功率
+const $ = (s) => document.querySelector(s);
+const chat = $('#chat'), input = $('#input'), sendBtn = $('#sendBtn'), loadBtn = $('#loadBtn');
+const modelSel = $('#modelSel'), progress = $('#progress'), bar = $('#bar'), statusEl = $('#status'), netBadge = $('#netBadge');
+
+let generator = null, loading = false, busy = false;
+let history = [];
+try { history = JSON.parse(localStorage.getItem('deepchat.offline.history') || '[]'); } catch (e) { history = []; }
+
+function saveHistory(){ try { localStorage.setItem('deepchat.offline.history', JSON.stringify(history.slice(-30))); } catch(e){} }
+function render(){
+  chat.innerHTML = '';
+  if (!history.length) {
+    const d = document.createElement('div'); d.className='sys'; d.textContent='模型加载完成后，直接输入问题即可。'; chat.appendChild(d);
+  }
+  history.forEach(m => {
+    if (m.role === 'system') return;
+    const d = document.createElement('div'); d.className='msg '+(m.role==='user'?'me':'ai'); d.textContent=m.content; chat.appendChild(d);
+  });
+  chat.scrollTop = chat.scrollHeight;
+}
+function setNet(){
+  const on = navigator.onLine;
+  netBadge.textContent = on ? '在线 · 可下载' : '已断网 · 本地模式';
+  netBadge.style.background = on ? '#eef2ff' : '#e8f7f0';
+  netBadge.style.color = on ? '#4254c8' : '#0d7a56';
+}
+addEventListener('online', setNet); addEventListener('offline', setNet); setNet();
+
+async function loadModel(){
+  if (loading || generator) return;
+  keepAwake();
+  const model = modelSel.value;
+  loading = true; loadBtn.disabled = true; modelSel.disabled = true;
+  progress.style.display = 'block'; bar.style.width = '0%';
+  statusEl.className='status'; statusEl.textContent='正在下载并加载模型…';
+  try {
+    generator = await pipeline('text-generation', model, {
+      dtype: 'q4f16', device: 'wasm',
+      progress_callback: (p) => {
+        if (p.status === 'progress' && p.total) {
+          const pct = Math.min(99, Math.round((p.loaded||0) / p.total * 100));
+          bar.style.width = pct + '%';
+          statusEl.textContent = '下载 ' + (p.file || '模型') + ' · ' + pct + '%';
+        } else if (p.status === 'done') {
+          bar.style.width = '99%';
+        }
+      }
+    });
+    bar.style.width = '100%'; progress.style.display='none';
+    statusEl.className='status ok';
+    statusEl.textContent='离线模型已就绪。现在可以断网使用；请勿刷新页面。';
+    loadBtn.textContent='模型已加载'; loadBtn.disabled=true;
+    render();
+  } catch (e) {
+    loading=false; generator=null; loadBtn.disabled=false; modelSel.disabled=false; progress.style.display='none';
+    statusEl.className='status warn';
+    statusEl.textContent='加载失败：' + (e && e.message ? e.message : e) + '\n可换更小的模型重试，或检查网络后重试。';
+  } finally { loading=false; }
+}
+
+async function send(){
+  const text = input.value.trim();
+  if (!text || busy || loading) return;
+  if (!generator) { statusEl.className='status warn'; statusEl.textContent='请先加载离线模型，再开始对话。'; return; }
+  busy = true; sendBtn.disabled = true;
+  history.push({role:'user', content:text}); input.value=''; render(); saveHistory();
+  const wait = document.createElement('div'); wait.className='msg ai'; wait.textContent='正在本机生成…'; chat.appendChild(wait); chat.scrollTop=chat.scrollHeight;
+  try {
+    const messages = [{role:'system', content:'你是 DeepChat 离线版。用简体中文、简洁、准确地回答。不要编造事实；不知道就说不知道。'}].concat(history.slice(-8));
+    const out = await generator(messages, { max_new_tokens: 160, do_sample: true, temperature: 0.7, top_p: 0.9, repetition_penalty: 1.1 });
+    let reply = '';
+    const g = out && out[0] && out[0].generated_text;
+    if (Array.isArray(g)) reply = (g[g.length-1] && g[g.length-1].content) || '';
+    else reply = String(g || '').trim();
+    reply = reply.replace(/^assistant\s*:/i,'').trim() || '（模型没有生成内容，请换个问法）';
+    wait.remove();
+    history.push({role:'assistant', content:reply}); render(); saveHistory();
+  } catch (e) {
+    wait.remove();
+    history.push({role:'assistant', content:'生成失败：' + (e && e.message ? e.message : e)}); render(); saveHistory();
+  } finally { busy=false; sendBtn.disabled=false; }
+}
+
+loadBtn.addEventListener('click', loadModel);
+sendBtn.addEventListener('click', send);
+input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+$('#clearBtn').addEventListener('click', () => { history=[]; saveHistory(); render(); });
+let wakeLock=null;
+async function keepAwake(){
+  if (!('wakeLock' in navigator)) {
+    statusEl.className='status warn';
+    statusEl.textContent='当前浏览器不支持自动防待机，请把系统休眠时间调长，并保持本页在前台。';
+    return false;
+  }
+  if (wakeLock && !wakeLock.released) { $('#wakeBtn').textContent='防待机已开'; return true; }
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    $('#wakeBtn').textContent='防待机已开';
+    wakeLock.addEventListener('release', () => {
+      wakeLock = null; $('#wakeBtn').textContent='保持屏幕常亮';
+      if (document.visibilityState === 'visible') setTimeout(keepAwake, 1200);
+    });
+    return true;
+  } catch(e) {
+    statusEl.className='status warn';
+    statusEl.textContent='自动防待机申请失败：'+e.message+'。请手动把系统休眠时间调长。';
+    return false;
+  }
+}
+$('#wakeBtn').addEventListener('click', keepAwake);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+window.addEventListener('focus', keepAwake);
+render();
+</script>
+</body>
+</html>

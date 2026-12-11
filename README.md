@@ -1,0 +1,137 @@
+# DeepChat
+
+一个可以自己部署、也能放进 U 盘里双击打开的 AI 聊天站：**单文件前端 + 零框架 Node.js 后端**。支持 DeepSeek / Kimi 以及任意 OpenAI 兼容接口，自带邮箱账号体系、断线续传、文件交付和开发者监控。
+
+![DeepChat 界面](docs/preview.png)
+
+前端是一个约 160KB 的 `public/index.html`，没有构建步骤、没有 npm 依赖；后端只用 Node 22 内置的 `node:sqlite`，不依赖任何数据库服务。
+
+## 三种形态，按需选
+
+| 形态 | 登录系统 | 谁出 API Key | 适合谁 |
+| --- | --- | --- | --- |
+| [`profiles/auth`](profiles/auth) | 邮箱注册 + 验证码登录 | 服务端环境变量 | 多人共用、对外提供服务的完整站 |
+| [`profiles/open`](profiles/open) | 无登录，直接游客使用 | 服务端环境变量，或使用者自带 | 内部工具、临时演示（注意额度被别人用光） |
+| [`profiles/local`](profiles/local) | 无 | 不需要 | 纯静态展示：不连后端、不发任何请求 |
+
+三种形态共用同一份前后端代码，区别只在 `.env` 和部署方式。
+
+## 设置里的三种接入方式
+
+打开页面右上角「设置 → 接入方式」，任何形态都能切换：
+
+1. **自建后端**（默认）：请求发到自己的 Node 后端，API Key 只存在服务端环境变量，浏览器从头到尾拿不到。
+2. **自带 API Key（BYOK）**：浏览器直接请求你填的接口，支持任何 OpenAI 兼容服务（DeepSeek、Moonshot、OpenAI、硅基流动、vLLM、Ollama…）。Key 只写进本机 `localStorage`，不经过任何服务器，换设备需要重填。适合不想搭后端、或者只想临时用自己额度的人。
+3. **本地演示**：完全离线，不发送任何网络请求，回复来自页面内置文本。双击 `public/index.html` 打开时默认就是这个模式（也可以在地址后加 `?access=local`）。
+
+## 功能
+
+| 模块 | 说明 |
+| --- | --- |
+| 对话 | SSE 流式输出、思考过程展示、多模型切换、停止生成、重新生成、Markdown 与代码高亮 |
+| 断线续传 | 一次生成不绑定 HTTP 连接：刷新页面、切后台、服务重启后，登录用户的回答从断点继续，不重复不丢字 |
+| 账号体系 | 邮箱注册、密码登录、6 位邮箱验证码登录、重置密码；密码 scrypt 加盐，验证码 HMAC 后入库，会话只存 token 的 SHA-256 |
+| 游客模式 | 可关闭注册、免登录直接对话；游客对话只留在浏览器，不写入服务器 |
+| 数据隔离 | 每个账号的对话一行记录，落库前 AES-256-GCM 加密，所有 SQL 强制带 `user_id` |
+| 文件交付 | 模型输出的 ` ```file:名称.ext``` ` 代码块会转成真实文件（Word/Excel/PPT/PDF/CSV/压缩包等），按用户隔离，下载校验登录态 |
+| 图片 / 视频生成 | 可选模块，服务端调用即梦画布 CLI（Seedream / Seedance），前端拿不到上游凭据，带每日额度与积分上限 |
+| 开发者面板 | 只对 `DEVELOPER_EMAIL` 开放：CPU/内存/磁盘、请求量、活跃会话、任务队列、封禁记录，2 秒刷新 |
+| 应用层防火墙 | 按真实客户端 IP 做频率/错误率/异常路径检测，自动临时封禁 + 黑白名单 + 统一安全响应头 |
+| 运维 | `/api/health` 健康检查、SQLite 每 6 小时自动备份保留 14 份、Docker 镜像自带 HEALTHCHECK |
+
+## 快速开始
+
+需要 Node.js **≥ 22.13**（用到内置 `node:sqlite`）。
+
+```bash
+git clone <this-repo> deepchat && cd deepchat
+cp .env.example .env      # 填 DEEPSEEK_API_KEY 等
+npm install               # 只有文件/图片生成模块需要第三方依赖
+./start.sh                # 或 node server.js
+```
+
+打开 <http://localhost:8080>，第一次启动自动建库建表。
+
+本地没有 SMTP 时，用控制台模式把验证码打到终端：
+
+```bash
+MAIL_MODE=console DEV_SHOW_CODE=1 node server.js
+```
+
+### Docker
+
+```bash
+cp .env.example .env
+docker compose up -d --build      # 登录版
+```
+
+无登录版、纯静态版见 [`profiles/`](profiles)。
+
+## 验证码 / 邮件（以及短信）
+
+注册、验证码登录、重置密码都走 **6 位数字验证码，10 分钟有效**，默认用邮件发送：
+
+| 方式 | 需要的配置 | 说明 |
+| --- | --- | --- |
+| SMTP | `SMTP_HOST/PORT/USER/PASS` | QQ 邮箱填「授权码」不是登录密码；推荐 465 + `SMTP_SECURE=true` |
+| KanKan 中继 | `MAIL_MODE=kakan` + `KAKAN_ADDRESS/KAKAN_KEY` | 没有 SMTP 时用，免费额度有限 |
+| 控制台 | `MAIL_MODE=console` | 只打印到服务端日志，`DEV_SHOW_CODE=1` 时验证码回传前端，仅本地调试 |
+| 关闭 | `MAIL_MODE=off` | 不能注册/验证码登录，只能密码登录 |
+
+项目本身**不发短信**。国内短信（阿里云/腾讯云 SMS）需要实名、模板报备和签名，且当前账号标识是邮箱；要改成手机号注册，得动 `users` 表和前端表单。具体做法、以及「邮件 + 短信双通道」的改法见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+
+## 配置
+
+完整清单见 [`.env.example`](.env.example)，常用的几项：
+
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `PORT` | `8080` | 监听端口 |
+| `DEEPSEEK_API_KEY` / `KIMI_API_KEY` | 空 | 至少填一个；两个都填就能在界面里切换 |
+| `AUTH_ENABLED` | `true` | 改成 `false` 即「无登录版」，任何人拿到地址就能对话 |
+| `ALLOW_REGISTRATION` | `true` | 是否开放注册 |
+| `APP_SECRET` | 空 | 验证码签名与对话加密密钥，**生产必须固定**（`openssl rand -hex 32`） |
+| `DEVELOPER_EMAIL` | 空 | 该邮箱登录后可见开发者面板 |
+| `MAIL_MODE` | `smtp` | `smtp` / `kakan` / `console` / `off` |
+| `ALLOWED_ORIGINS` | 空 | 前端和后端不同源时填前端地址，逗号分隔 |
+| `MEDIA_ENABLED` | `false` | 打开图片/视频生成（需要本机已授权即梦 CLI） |
+
+## 部署
+
+三种形态的部署步骤、Nginx / Caddy 反代配置（SSE 必须关缓冲）、systemd、静态托管、备份与升级，都在 [docs/DEPLOY.md](docs/DEPLOY.md)。
+
+要点：
+
+- **单实例**：SQLite + 内存任务队列，同一份数据库只能跑一个后端进程；要横向扩容得换 Postgres/Redis。
+- **反代**：透传 `X-Forwarded-For`，防火墙取最右侧公网地址作为真实 IP。
+- **前端单独静态托管**：把 `public/index.html` 放到任意静态空间，`PUBLIC_BACKEND` 改成你的后端地址（只在 `*.surge.sh`、`*.doubao.link` 等托管域名下生效，其他域名默认同源）。
+
+## 目录结构
+
+```
+server.js          HTTP 服务、路由、SSE 转发
+jobs.js            可续传的聊天任务（内存 + 落盘）
+auth.js            注册 / 登录 / 验证码 / 会话
+db.js              SQLite 数据层（node:sqlite）
+userdata.js        对话记录的 AES-256-GCM 加密存取
+artifacts.js       把模型输出转成真实文件并按用户隔离
+media.js           图片 / 视频生成（即梦 CLI 封装）
+mailer.js          SMTP / 邮件中继 / 控制台三种发信方式
+email-check.js     QQ 邮箱 RCPT 预检，避免「发送成功但收不到」
+firewall.js        应用层防火墙与安全响应头
+monitor.js         开发者面板的数据采集
+backup.js          数据库定时备份
+public/index.html  完整单文件前端（无构建）
+public/developer.html  开发者监控页
+public/offline.html    浏览器本地推理的离线页（Transformers.js）
+profiles/          三种形态的部署配置
+docs/              部署、验证码/短信、安全说明
+```
+
+## 安全
+
+密钥边界、账号与验证码设计、加密方式、生产上线清单见 [SECURITY.md](SECURITY.md)。发现漏洞请按里面的方式私下报告。
+
+## License
+
+MIT

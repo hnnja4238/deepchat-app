@@ -1,0 +1,23 @@
+services:
+  deepchat:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: deepchat:latest
+    container_name: deepchat-auth
+    init: true
+    ports:
+      - "127.0.0.1:8080:8080"
+    env_file:
+      - .env
+    environment:
+      PORT: "8080"
+      DB_PATH: /app/data/deepchat.db
+      AUTH_ENABLED: "true"
+    volumes:
+      - deepchat-data-auth:/app/data
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+volumes:
+  deepchat-data-auth:
