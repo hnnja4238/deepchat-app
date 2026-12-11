@@ -188,3 +188,13 @@ docker compose up -d --build   # 或 systemctl restart deepchat
 
 **登录后看不到开发者面板**
 `DEVELOPER_EMAIL` 要和你登录的邮箱完全一致（大小写不敏感），改完重启后端。
+
+## 6. 发布到 GitHub Pages（免登录主页）
+
+1. 新建一个公开仓库（不要提交 `.env`、`data/`、任何数据库文件）。
+2. 把本目录除 `.git/`、`node_modules/`、`data/` 外的文件推上去，根目录的 `index.html` 就是免登录主页。
+3. 仓库 **Settings → Pages → Build and deployment** 选 `Deploy from a branch`，分支 `main`、目录 `/ (root)`，保存。
+4. 等 Actions 构建完成，访问 `https://<用户名>.github.io/<仓库名>/`。
+
+这个主页默认不连后端、不预置任何 API，使用者在「设置 → 接入方式 → 自带 API Key」里填自己的地址和 Key 即可。需要登录/多人共用时，按第 1–3 节单独部署 Node 后端，再把前端设置里的「自建后端地址」指向它。
+
