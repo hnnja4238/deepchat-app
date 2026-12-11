@@ -4,7 +4,9 @@
 
 ![DeepChat 界面](docs/preview.png)
 
-在线免登录试用（BYOK，填自己的 Key 就能用）：<https://deepchat-open-2026.surge.sh/>
+在线免登录试用（BYOK，填自己的 Key 就能用）：<https://hnnja4238.github.io/deepchat-app/>
+
+GitHub 仓库：<https://github.com/hnnja4238/deepchat-app>（备用镜像 <https://deepchat-open-2026.surge.sh/>）
 
 前端是一个约 200KB 的 `public/index.html`，没有构建步骤、没有 npm 依赖；后端只用 Node 22 内置的 `node:sqlite`，不依赖任何数据库服务。
 
@@ -78,7 +80,7 @@ node scripts/build-standalone.js     # 或 npm run build:standalone
 需要 Node.js **≥ 22.13**（用到内置 `node:sqlite`）。
 
 ```bash
-git clone <this-repo> deepchat && cd deepchat
+git clone https://github.com/hnnja4238/deepchat-app.git deepchat && cd deepchat
 cp .env.example .env      # 填 DEEPSEEK_API_KEY 等
 npm install               # 只有文件/图片生成模块需要第三方依赖
 ./start.sh                # 或 node server.js
